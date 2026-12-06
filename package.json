@@ -22,7 +22,7 @@
     "@vitest/coverage-v8": "5.0.5",
     "oxfmt": "0.81.0",
     "oxlint": "1.96.0",
-    "oxlint-tsgolint": "7.0.2005",
+    "oxlint-tsgolint": "7.0.2009",
     "publint": "0.3.25",
     "tsdown": "0.23.8",
     "turbo": "2.11.10",
