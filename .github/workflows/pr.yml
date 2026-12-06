@@ -126,7 +126,18 @@ jobs:
   gate:
     name: "All PR Checks Passed"
     runs-on: ubuntu-latest
-    if: ${{ !github.event.pull_request.draft }}
+    # always() makes this job run even when a needed job fails or is cancelled. Without it, this job is
+    # skipped, and GitHub treats a skipped required check as passing.
+    if: ${{ always() && !github.event.pull_request.draft }}
     needs: [current, past-ts-versions, lowest-peers]
     steps:
-      - run: exit 0
+      - name: Check Needed Job Results
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          failed="$(echo "$RESULTS" | jq -r 'to_entries[] | select(.value.result != "success") | .key')"
+          if [ -n "$failed" ]; then
+            echo "::error::These PR checks did not pass: $(echo "$failed" | paste -sd ',' - | sed 's/,/, /g')"
+            exit 1
+          fi
