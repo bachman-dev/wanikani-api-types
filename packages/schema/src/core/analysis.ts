@@ -229,7 +229,7 @@ export function indexRevision(revision: { readonly modules: readonly Module[] })
   }
   return {
     findModule: (definition) => modules.get(definition),
-    moduleOf: (definition) => {
+    moduleOf: (definition): Module => {
       const module = modules.get(definition);
       if (module === undefined) {
         throw new Error(`${definition.name} isn't part of any module in the revision`);

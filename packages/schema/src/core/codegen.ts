@@ -133,7 +133,7 @@ export function createModuleScope(module: Module, index: RevisionIndex): ModuleS
   const used = new Map<Module, Set<string>>();
   return {
     module,
-    use: (definition) => {
+    use: (definition): string => {
       const definitionModule = index.moduleOf(definition);
       if (definitionModule !== module) {
         const names = used.get(definitionModule) ?? new Set();
