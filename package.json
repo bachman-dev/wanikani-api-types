@@ -22,7 +22,7 @@
     "@vitest/coverage-v8": "5.1.2",
     "eslint": "10.16.0",
     "eslint-config-prettier": "10.1.9",
-    "prettier": "3.10.1",
+    "prettier": "3.10.2",
     "tsdown": "0.23.8",
     "turbo": "2.11.13",
     "typedoc": "0.28.20",
