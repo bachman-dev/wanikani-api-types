@@ -19,7 +19,7 @@
   "devDependencies": {
     "@bachman-dev/eslint-config": "4.0.0",
     "@eslint/js": "10.0.1",
-    "@vitest/coverage-v8": "5.0.3",
+    "@vitest/coverage-v8": "5.1.2",
     "eslint": "10.16.0",
     "eslint-config-prettier": "10.1.9",
     "prettier": "3.10.1",
@@ -28,7 +28,7 @@
     "typedoc": "0.28.20",
     "typescript": "6.0.3",
     "typescript-eslint": "8.74.0",
-    "vitest": "5.0.3"
+    "vitest": "5.1.2"
   },
   "devEngines": {
     "packageManager": {
