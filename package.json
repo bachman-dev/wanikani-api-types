@@ -20,7 +20,7 @@
     "@bachman-dev/eslint-config": "4.0.0",
     "@eslint/js": "10.0.1",
     "@vitest/coverage-v8": "5.0.3",
-    "eslint": "10.11.0",
+    "eslint": "10.16.0",
     "eslint-config-prettier": "10.1.9",
     "prettier": "3.10.1",
     "tsdown": "0.23.8",
