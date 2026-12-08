@@ -1,4 +1,13 @@
 import { defineModule } from "../core/index.js";
+import {
+  getParameters,
+  getResponses,
+  notFoundResponse,
+  resourceIdParameters,
+  responseHeaders,
+  writeParameters,
+  writeResponses,
+} from "./http.js";
 
 export default defineModule({
   components: {
@@ -145,6 +154,88 @@ export default defineModule({
             },
           },
         ],
+      },
+    },
+  },
+  paths: {
+    "/study_materials": {
+      get: {
+        operationId: "getStudyMaterials",
+        tags: ["Study Materials"],
+        summary: "Get all study materials",
+        description: "Returns a collection of all study materials, ordered by ascending `created_at`, 500 at a time.",
+        externalDocs: { url: "https://docs.api.wanikani.com/20170710/#get-all-study-materials" },
+        parameters: getParameters,
+        "x-query": "#/components/schemas/StudyMaterialParameters",
+        responses: {
+          200: {
+            description: "A page of study materials.",
+            headers: responseHeaders,
+            content: { "application/json": { schema: { $ref: "#/components/schemas/StudyMaterialCollection" } } },
+          },
+          ...getResponses,
+        },
+      },
+      post: {
+        operationId: "createStudyMaterial",
+        tags: ["Study Materials"],
+        summary: "Create a study material",
+        description: "Creates the study material of a subject; each subject can only have one study material per user.",
+        externalDocs: { url: "https://docs.api.wanikani.com/20170710/#create-a-study-material" },
+        parameters: writeParameters,
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { $ref: "#/components/schemas/StudyMaterialCreatePayload" } } },
+        },
+        responses: {
+          200: {
+            description: "The created study material.",
+            headers: responseHeaders,
+            content: { "application/json": { schema: { $ref: "#/components/schemas/StudyMaterial" } } },
+          },
+          ...writeResponses,
+        },
+      },
+    },
+    "/study_materials/{id}": {
+      parameters: resourceIdParameters,
+      get: {
+        operationId: "getStudyMaterial",
+        tags: ["Study Materials"],
+        summary: "Get a specific study material",
+        description: "Retrieves a specific study material by its `id`.",
+        externalDocs: { url: "https://docs.api.wanikani.com/20170710/#get-a-specific-study-material" },
+        parameters: getParameters,
+        responses: {
+          200: {
+            description: "The study material.",
+            headers: responseHeaders,
+            content: { "application/json": { schema: { $ref: "#/components/schemas/StudyMaterial" } } },
+          },
+          ...getResponses,
+          ...notFoundResponse,
+        },
+      },
+      put: {
+        operationId: "updateStudyMaterial",
+        tags: ["Study Materials"],
+        summary: "Update a study material",
+        description: "Updates the notes and synonyms of a study material.",
+        externalDocs: { url: "https://docs.api.wanikani.com/20170710/#update-a-study-material" },
+        parameters: writeParameters,
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { $ref: "#/components/schemas/StudyMaterialUpdatePayload" } } },
+        },
+        responses: {
+          200: {
+            description: "The updated study material.",
+            headers: responseHeaders,
+            content: { "application/json": { schema: { $ref: "#/components/schemas/StudyMaterial" } } },
+          },
+          ...writeResponses,
+          ...notFoundResponse,
+        },
       },
     },
   },

@@ -1,4 +1,5 @@
 import { defineModule } from "../core/index.js";
+import { getParameters, getResponses, notFoundResponse, resourceIdParameters, responseHeaders } from "./http.js";
 
 export default defineModule({
   components: {
@@ -100,6 +101,48 @@ export default defineModule({
           "Parameters that can be passed to the WaniKani API to filter a request for a Level Progression Collection.",
         externalDocs: { url: "https://docs.api.wanikani.com/20170710/#get-all-level-progressions" },
         $ref: "#/components/schemas/CollectionParameters",
+      },
+    },
+  },
+  paths: {
+    "/level_progressions": {
+      get: {
+        operationId: "getLevelProgressions",
+        tags: ["Level Progressions"],
+        summary: "Get all level progressions",
+        description:
+          "Returns a collection of all level progressions, ordered by ascending `created_at`, 500 at a time.",
+        externalDocs: { url: "https://docs.api.wanikani.com/20170710/#get-all-level-progressions" },
+        parameters: getParameters,
+        "x-query": "#/components/schemas/LevelProgressionParameters",
+        responses: {
+          200: {
+            description: "A page of level progressions.",
+            headers: responseHeaders,
+            content: { "application/json": { schema: { $ref: "#/components/schemas/LevelProgressionCollection" } } },
+          },
+          ...getResponses,
+        },
+      },
+    },
+    "/level_progressions/{id}": {
+      parameters: resourceIdParameters,
+      get: {
+        operationId: "getLevelProgression",
+        tags: ["Level Progressions"],
+        summary: "Get a specific level progression",
+        description: "Retrieves a specific level progression by its `id`.",
+        externalDocs: { url: "https://docs.api.wanikani.com/20170710/#get-a-specific-level-progression" },
+        parameters: getParameters,
+        responses: {
+          200: {
+            description: "The level progression.",
+            headers: responseHeaders,
+            content: { "application/json": { schema: { $ref: "#/components/schemas/LevelProgression" } } },
+          },
+          ...getResponses,
+          ...notFoundResponse,
+        },
       },
     },
   },

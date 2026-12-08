@@ -1,4 +1,5 @@
 import { defineModule } from "../core/index.js";
+import { getParameters, getResponses, responseHeaders } from "./http.js";
 
 export default defineModule({
   components: {
@@ -58,6 +59,27 @@ export default defineModule({
             },
           },
         ],
+      },
+    },
+  },
+  paths: {
+    "/summary": {
+      get: {
+        operationId: "getSummary",
+        tags: ["Summary"],
+        summary: "Get a summary",
+        description:
+          "Returns the lessons and reviews currently available, and the reviews that will become available in the next 24 hours, grouped by the hour.",
+        externalDocs: { url: "https://docs.api.wanikani.com/20170710/#get-a-summary" },
+        parameters: getParameters,
+        responses: {
+          200: {
+            description: "The summary report.",
+            headers: responseHeaders,
+            content: { "application/json": { schema: { $ref: "#/components/schemas/Summary" } } },
+          },
+          ...getResponses,
+        },
       },
     },
   },

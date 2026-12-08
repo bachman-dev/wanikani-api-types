@@ -1,4 +1,5 @@
 import { defineModule } from "../core/index.js";
+import { getParameters, getResponses, notFoundResponse, resourceIdParameters, responseHeaders } from "./http.js";
 
 export default defineModule({
   components: {
@@ -529,6 +530,47 @@ export default defineModule({
             },
           },
         ],
+      },
+    },
+  },
+  paths: {
+    "/subjects": {
+      get: {
+        operationId: "getSubjects",
+        tags: ["Subjects"],
+        summary: "Get all subjects",
+        description: "Returns a collection of all subjects, ordered by ascending `created_at`, 1000 at a time.",
+        externalDocs: { url: "https://docs.api.wanikani.com/20170710/#get-all-subjects" },
+        parameters: getParameters,
+        "x-query": "#/components/schemas/SubjectParameters",
+        responses: {
+          200: {
+            description: "A page of subjects.",
+            headers: responseHeaders,
+            content: { "application/json": { schema: { $ref: "#/components/schemas/SubjectCollection" } } },
+          },
+          ...getResponses,
+        },
+      },
+    },
+    "/subjects/{id}": {
+      parameters: resourceIdParameters,
+      get: {
+        operationId: "getSubject",
+        tags: ["Subjects"],
+        summary: "Get a specific subject",
+        description: "Retrieves a specific subject by its `id`.",
+        externalDocs: { url: "https://docs.api.wanikani.com/20170710/#get-a-specific-subject" },
+        parameters: getParameters,
+        responses: {
+          200: {
+            description: "The subject.",
+            headers: responseHeaders,
+            content: { "application/json": { schema: { $ref: "#/components/schemas/Subject" } } },
+          },
+          ...getResponses,
+          ...notFoundResponse,
+        },
       },
     },
   },

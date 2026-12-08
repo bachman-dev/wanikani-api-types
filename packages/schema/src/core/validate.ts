@@ -10,6 +10,7 @@ import { dependencyGraph, findCycle } from "./graph.js";
 import { CONSTANT_REF_PREFIX, type OpenApiDocument, SCHEMA_REF_PREFIX, type SchemaObject, refName } from "./openapi.js";
 import { isObjectComponent, shapeOf } from "./shape.js";
 import type { Shape } from "./shapes.js";
+import checkPaths from "./validate-paths.js";
 
 /** The keywords each shape is described by; any other keyword (besides annotations) would be ignored by generators. */
 const SHAPE_KEYS: Readonly<Record<Shape["kind"], readonly string[]>> = {
@@ -17,7 +18,7 @@ const SHAPE_KEYS: Readonly<Record<Shape["kind"], readonly string[]>> = {
   allOf: ["allOf", "x-messages"],
   anyOf: ["anyOf", "discriminator", "x-messages"],
   array: ["type", "items"],
-  boolean: ["type"],
+  boolean: ["type", "x-empty-value"],
   const: ["const", "type"],
   date: ["x-js-type", "type", "format"],
   enum: ["enum", "type"],
@@ -236,7 +237,8 @@ function checkSchema(schema: SchemaObject, path: string, topLevel: boolean, cont
 
 /**
  * Checks that an OpenAPI document can be generated: components are uniquely and validly named, schemas only use
- * supported keywords, references and messages exist, and components don't depend on each other in a cycle.
+ * supported keywords, references and messages exist, components don't depend on each other in a cycle, and paths are
+ * well-formed.
  *
  * @param document A built OpenAPI document
  * @returns A list of problems; empty if the document is valid
@@ -284,6 +286,9 @@ export default function validateDocument(document: OpenApiDocument): string[] {
     }
     checkSchema(schema, name, true, context);
   }
+  checkPaths(document, components, problems, (schema, path) => {
+    checkSchema(schema, path, false, context);
+  });
 
   if (problems.length > 0) {
     return problems;

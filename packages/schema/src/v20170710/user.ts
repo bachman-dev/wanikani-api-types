@@ -1,4 +1,5 @@
 import { defineModule } from "../core/index.js";
+import { getParameters, getResponses, responseHeaders, writeParameters, writeResponses } from "./http.js";
 
 export default defineModule({
   components: {
@@ -178,6 +179,46 @@ export default defineModule({
               },
             },
           },
+        },
+      },
+    },
+  },
+  paths: {
+    "/user": {
+      get: {
+        operationId: "getUser",
+        tags: ["User"],
+        summary: "Get user information",
+        description: "Returns a summary of the user's account and preferences.",
+        externalDocs: { url: "https://docs.api.wanikani.com/20170710/#get-user-information" },
+        parameters: getParameters,
+        responses: {
+          200: {
+            description: "The user.",
+            headers: responseHeaders,
+            content: { "application/json": { schema: { $ref: "#/components/schemas/User" } } },
+          },
+          ...getResponses,
+        },
+      },
+      put: {
+        operationId: "updateUser",
+        tags: ["User"],
+        summary: "Update user information",
+        description: "Updates the user's preferences.",
+        externalDocs: { url: "https://docs.api.wanikani.com/20170710/#update-user-information" },
+        parameters: writeParameters,
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { $ref: "#/components/schemas/UserPreferencesPayload" } } },
+        },
+        responses: {
+          200: {
+            description: "The updated user.",
+            headers: responseHeaders,
+            content: { "application/json": { schema: { $ref: "#/components/schemas/User" } } },
+          },
+          ...writeResponses,
         },
       },
     },

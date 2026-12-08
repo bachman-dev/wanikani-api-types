@@ -1,4 +1,5 @@
 import { defineModule } from "../core/index.js";
+import { getParameters, getResponses, notFoundResponse, resourceIdParameters, responseHeaders } from "./http.js";
 
 export default defineModule({
   components: {
@@ -140,6 +141,49 @@ export default defineModule({
           "Parameters that can be passed to the WaniKani API to filter a request for a Spaced Repetition System Collection.",
         externalDocs: { url: "https://docs.api.wanikani.com/20170710/#get-all-spaced-repetition-systems" },
         $ref: "#/components/schemas/CollectionParameters",
+      },
+    },
+  },
+  paths: {
+    "/spaced_repetition_systems": {
+      get: {
+        operationId: "getSpacedRepetitionSystems",
+        tags: ["Spaced Repetition Systems"],
+        summary: "Get all spaced repetition systems",
+        description: "Returns a collection of all spaced repetition systems, ordered by ascending `id`, 500 at a time.",
+        externalDocs: { url: "https://docs.api.wanikani.com/20170710/#get-all-spaced-repetition-systems" },
+        parameters: getParameters,
+        "x-query": "#/components/schemas/SpacedRepetitionSystemParameters",
+        responses: {
+          200: {
+            description: "A page of spaced repetition systems.",
+            headers: responseHeaders,
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/SpacedRepetitionSystemCollection" } },
+            },
+          },
+          ...getResponses,
+        },
+      },
+    },
+    "/spaced_repetition_systems/{id}": {
+      parameters: resourceIdParameters,
+      get: {
+        operationId: "getSpacedRepetitionSystem",
+        tags: ["Spaced Repetition Systems"],
+        summary: "Get a specific spaced repetition system",
+        description: "Retrieves a specific spaced repetition system by its `id`.",
+        externalDocs: { url: "https://docs.api.wanikani.com/20170710/#get-a-specific-spaced-repetition-system" },
+        parameters: getParameters,
+        responses: {
+          200: {
+            description: "The spaced repetition system.",
+            headers: responseHeaders,
+            content: { "application/json": { schema: { $ref: "#/components/schemas/SpacedRepetitionSystem" } } },
+          },
+          ...getResponses,
+          ...notFoundResponse,
+        },
       },
     },
   },

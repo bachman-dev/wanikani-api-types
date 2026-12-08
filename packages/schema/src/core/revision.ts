@@ -8,61 +8,21 @@ import {
   type SchemaObject,
   refName,
 } from "./openapi.js";
-import { objectProperties } from "./shape.js";
+import { buildPaths, mapHeader, mapParameter, mapResponse } from "./paths.js";
+import resolveSchema from "./resolve.js";
 import validateDocument from "./validate.js";
 
-/*
-Building a document fills in keywords derived from extensions: `minimum` and `maximum` from the constants named by
-`x-minimum-ref` and `x-maximum-ref`, and the properties of `x-partial-of` objects.
-*/
-function resolveSchema(
-  schema: SchemaObject,
-  components: ComponentIndex,
-  problems: string[],
-  path: string,
-): SchemaObject {
-  const map = (inner: SchemaObject, key: string): SchemaObject =>
-    resolveSchema(inner, components, problems, `${path}.${key}`);
-  const bound = (key: "maximum" | "minimum", refKey: "x-maximum-ref" | "x-minimum-ref"): number | undefined => {
-    const ref = schema[refKey];
-    const value = ref === undefined ? undefined : components.constants.get(refName(ref))?.const;
-    if (typeof value !== "number") {
-      return schema[key];
-    }
-    if (schema[key] !== undefined && schema[key] !== value) {
-      problems.push(`${path} has a ${key} of ${schema[key]}, but ${refKey} names a constant of ${value}`);
-    }
-    return value;
-  };
-
-  const partialOf = schema["x-partial-of"];
-  const expanded =
-    partialOf !== undefined && components.schemas.has(refName(partialOf))
-      ? Object.fromEntries(
-          objectProperties(refName(partialOf), components).map((property) => [property.key, property.schema]),
-        )
-      : undefined;
-  const properties = expanded ?? schema.properties;
-  const minimum = bound("minimum", "x-minimum-ref");
-  const maximum = bound("maximum", "x-maximum-ref");
-
+function mapShared<T>(
+  key: string,
+  entries: Readonly<Record<string, T>> | undefined,
+  mapEntry: (entry: T, path: string) => T,
+): Record<string, Record<string, T>> {
+  if (entries === undefined) {
+    return {};
+  }
   return {
-    ...schema,
-    ...(expanded === undefined ? {} : { type: "object" }),
-    ...(minimum === undefined ? {} : { minimum }),
-    ...(maximum === undefined ? {} : { maximum }),
-    ...(properties === undefined
-      ? {}
-      : {
-          properties: Object.fromEntries(
-            Object.entries(properties).map(([key, inner]) => [key, map(inner, `properties.${key}`)]),
-          ),
-        }),
-    ...(schema.items === undefined ? {} : { items: map(schema.items, "items") }),
-    ...Object.fromEntries(
-      (["prefixItems", "allOf", "anyOf", "oneOf"] as const)
-        .filter((keyword) => schema[keyword] !== undefined)
-        .map((keyword) => [keyword, (schema[keyword] ?? []).map((item, index) => map(item, `${keyword}[${index}]`))]),
+    [key]: Object.fromEntries(
+      Object.entries(entries).map(([name, entry]) => [name, mapEntry(entry, `components.${key}.${name}`)]),
     ),
   };
 }
@@ -165,8 +125,9 @@ export function defineModule(module: ModuleDefinition): ModuleDefinition {
 }
 
 /**
- * Builds a revision's OpenAPI document from its definition: each module's components are combined, tagged with their
- * module (`x-module`), and keywords derived from extensions are filled in.
+ * Builds a revision's OpenAPI document from its definition: each module's components and paths are combined, tagged
+ * with their module (`x-module`), and keywords derived from extensions are filled in, including each operation's query
+ * parameters (`x-query`).
  *
  * @param definition The revision's definition
  * @returns The document, and any problems found while combining modules
@@ -192,16 +153,28 @@ export function buildDocument(definition: RevisionDefinition): { document: OpenA
     add(constants, module.components["x-constants"]);
   }
 
-  const components = indexComponents({ components: { schemas, "x-constants": constants } });
+  const unresolved = indexComponents({ components: { schemas, "x-constants": constants } });
   const resolved = Object.fromEntries(
-    Object.entries(schemas).map(([name, schema]) => [name, resolveSchema(schema, components, problems, name)]),
+    Object.entries(schemas).map(([name, schema]) => [name, resolveSchema(schema, unresolved, problems, name)]),
   );
+  const components = indexComponents({ components: { schemas: resolved, "x-constants": constants } });
+  const map = (schema: SchemaObject, path: string): SchemaObject => resolveSchema(schema, components, problems, path);
 
-  const { components: shared, "x-modules": _modules, ...rest } = definition;
+  const { components: shared = {}, "x-modules": modules, ...rest } = definition;
+  const paths = buildPaths(modules, components, map, problems);
   return {
     document: {
       ...rest,
-      components: { schemas: resolved, "x-constants": constants, "x-messages": shared?.["x-messages"] ?? {} },
+      ...(Object.keys(paths).length === 0 ? {} : { paths }),
+      components: {
+        ...shared,
+        ...mapShared("parameters", shared.parameters, (parameter, path) => mapParameter(parameter, path, map)),
+        ...mapShared("headers", shared.headers, (header, path) => mapHeader(header, path, map)),
+        ...mapShared("responses", shared.responses, (response, path) => mapResponse(response, path, map)),
+        schemas: resolved,
+        "x-constants": constants,
+        "x-messages": shared["x-messages"] ?? {},
+      },
     },
     problems,
   };

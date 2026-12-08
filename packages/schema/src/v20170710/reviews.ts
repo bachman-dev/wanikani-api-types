@@ -1,4 +1,13 @@
 import { defineModule } from "../core/index.js";
+import {
+  getParameters,
+  getResponses,
+  notFoundResponse,
+  resourceIdParameters,
+  responseHeaders,
+  writeParameters,
+  writeResponses,
+} from "./http.js";
 
 export default defineModule({
   components: {
@@ -208,6 +217,72 @@ export default defineModule({
             },
           },
         ],
+      },
+    },
+  },
+  paths: {
+    "/reviews": {
+      get: {
+        operationId: "getReviews",
+        tags: ["Reviews"],
+        summary: "Get all reviews",
+        description:
+          "Returns a collection of all reviews, ordered by ascending `created_at`, 1000 at a time.\n\nReviews are no longer available; this always returns an empty collection.",
+        deprecated: true,
+        externalDocs: { url: "https://docs.api.wanikani.com/20170710/#get-all-reviews" },
+        parameters: getParameters,
+        "x-query": "#/components/schemas/ReviewParameters",
+        responses: {
+          200: {
+            description: "A page of reviews.",
+            headers: responseHeaders,
+            content: { "application/json": { schema: { $ref: "#/components/schemas/ReviewCollection" } } },
+          },
+          ...getResponses,
+        },
+      },
+      post: {
+        operationId: "createReview",
+        tags: ["Reviews"],
+        summary: "Create a review",
+        description:
+          "Records a review of an assignment or subject, as if done in WaniKani's review sessions; the assignment needs to be available for review. Lesson quizzes aren't recorded with reviews; start the assignment instead.",
+        externalDocs: { url: "https://docs.api.wanikani.com/20170710/#create-a-review" },
+        parameters: writeParameters,
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { $ref: "#/components/schemas/ReviewPayload" } } },
+        },
+        responses: {
+          200: {
+            description: "The created review, along with the assignment and review statistic it updated.",
+            headers: responseHeaders,
+            content: { "application/json": { schema: { $ref: "#/components/schemas/CreatedReview" } } },
+          },
+          ...writeResponses,
+        },
+      },
+    },
+    "/reviews/{id}": {
+      parameters: resourceIdParameters,
+      get: {
+        operationId: "getReview",
+        tags: ["Reviews"],
+        summary: "Get a specific review",
+        description:
+          "Retrieves a specific review by its `id`.\n\nReviews are no longer available; this always responds with `404 Not Found`.",
+        deprecated: true,
+        externalDocs: { url: "https://docs.api.wanikani.com/20170710/#get-a-specific-review" },
+        parameters: getParameters,
+        responses: {
+          200: {
+            description: "The review.",
+            headers: responseHeaders,
+            content: { "application/json": { schema: { $ref: "#/components/schemas/Review" } } },
+          },
+          ...getResponses,
+          ...notFoundResponse,
+        },
       },
     },
   },

@@ -1,4 +1,5 @@
 import { defineModule } from "../core/index.js";
+import { getParameters, getResponses, notFoundResponse, resourceIdParameters, responseHeaders } from "./http.js";
 
 export default defineModule({
   components: {
@@ -161,6 +162,47 @@ export default defineModule({
             },
           },
         ],
+      },
+    },
+  },
+  paths: {
+    "/review_statistics": {
+      get: {
+        operationId: "getReviewStatistics",
+        tags: ["Review Statistics"],
+        summary: "Get all review statistics",
+        description: "Returns a collection of all review statistics, ordered by ascending `created_at`, 500 at a time.",
+        externalDocs: { url: "https://docs.api.wanikani.com/20170710/#get-all-review-statistics" },
+        parameters: getParameters,
+        "x-query": "#/components/schemas/ReviewStatisticParameters",
+        responses: {
+          200: {
+            description: "A page of review statistics.",
+            headers: responseHeaders,
+            content: { "application/json": { schema: { $ref: "#/components/schemas/ReviewStatisticCollection" } } },
+          },
+          ...getResponses,
+        },
+      },
+    },
+    "/review_statistics/{id}": {
+      parameters: resourceIdParameters,
+      get: {
+        operationId: "getReviewStatistic",
+        tags: ["Review Statistics"],
+        summary: "Get a specific review statistic",
+        description: "Retrieves a specific review statistic by its `id`.",
+        externalDocs: { url: "https://docs.api.wanikani.com/20170710/#get-a-specific-review-statistic" },
+        parameters: getParameters,
+        responses: {
+          200: {
+            description: "The review statistic.",
+            headers: responseHeaders,
+            content: { "application/json": { schema: { $ref: "#/components/schemas/ReviewStatistic" } } },
+          },
+          ...getResponses,
+          ...notFoundResponse,
+        },
       },
     },
   },

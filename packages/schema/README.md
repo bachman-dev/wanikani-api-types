@@ -4,7 +4,7 @@ The internal, single source of truth for the WaniKani API schema, written as [Op
 
 ## Layout
 
-- `src/v20170710/` (`@bachman-dev/wanikani-api-schema/v20170710`): the `20170710` API revision. Each file is a module: a fragment of the revision's OpenAPI document holding the `components` generated into the file of the same name, e.g. `assignments.ts` generates `src/v20170710/assignments.ts` in every package. `index.ts` holds the revision's `info`, its custom error messages, and its list of modules (`x-modules`).
+- `src/v20170710/` (`@bachman-dev/wanikani-api-schema/v20170710`): the `20170710` API revision. Each file is a module: a fragment of the revision's OpenAPI document holding the `components` generated into the file of the same name, e.g. `assignments.ts` generates `src/v20170710/assignments.ts` in every package; it also holds the `paths` of those resources. `index.ts` holds the revision's `info`, `security`, `tags`, custom error messages, and its list of modules (`x-modules`). `http.ts` isn't a module: it holds what the paths share, i.e. the authentication scheme, request and response headers, and error responses.
 - `src/index.ts`: `revisions`, every revision a generator generates, oldest first; and `revision`, the latest.
 - `src/core/` (`@bachman-dev/wanikani-api-schema/core`): the OpenAPI types, building and validating a revision's document, and helpers for writing generators.
 - `src/cli.ts` and `src/bin.ts`: the `wanikani-api-schema` CLI.
@@ -15,7 +15,7 @@ The internal, single source of truth for the WaniKani API schema, written as [Op
 2. Run `pnpm generate` from the repository root; this builds the schema package, then runs each package's generator through the CLI.
 3. Commit the regenerated files along with the schema change.
 
-Building a revision validates it, and fails listing every problem: unsupported keywords (which generators would otherwise ignore), missing references or messages, and components or modules depending on each other in a cycle. CI runs `pnpm generate` and fails if it changes any files, so generated files can't fall out of date.
+Building a revision validates it, and fails listing every problem: unsupported keywords (which generators would otherwise ignore), missing references or messages, components or modules depending on each other in a cycle, and problems with paths. CI runs `pnpm generate` and fails if it changes any files, so generated files can't fall out of date.
 
 For example, a resource with a collection:
 
@@ -58,6 +58,36 @@ export default defineModule({
 });
 ```
 
+### Paths
+
+Each module describes the API operations of its resources in `paths`, like any OpenAPI document; the revision's operations are documented for other OpenAPI tools, and aren't generated into the packages yet. Paths are combined from every module when the document is built, and each path is tagged with its module (`x-module`).
+
+An operation's query parameters come from a parameters component (e.g. `AssignmentParameters`), named by `x-query`, rather than being listed one by one; when the document is built, each of its properties (including inherited ones) is added to the operation's `parameters`. Arrays are sent as comma-separated values (`style: "form"`, `explode: false`, e.g. `?subject_ids=1,2,3`), and booleans with `x-empty-value` are sent without a value (`allowEmptyValue`, e.g. `?in_review`).
+
+```ts
+paths: {
+  "/voice_actors": {
+    get: {
+      operationId: "getVoiceActors",
+      tags: ["Voice Actors"],
+      summary: "Get all voice actors",
+      parameters: getParameters, // The Wanikani-Revision and conditional request headers, from http.ts
+      "x-query": "#/components/schemas/VoiceActorParameters",
+      responses: {
+        200: {
+          description: "A page of voice actors.",
+          headers: responseHeaders,
+          content: { "application/json": { schema: { $ref: "#/components/schemas/VoiceActorCollection" } } },
+        },
+        ...getResponses, // 304, 401, 429, and any other error
+      },
+    },
+  },
+},
+```
+
+Validation also checks paths: references exist, each `operationId` is unique, tags and security schemes are defined, path parameters match the path's `{templates}`, and each operation has a successful response.
+
 ### Supported Keywords
 
 Schemas use the JSON Schema 2020-12 dialect of OpenAPI 3.1, limited to the keywords below. In the generated code, a definition is a component; a property is optional unless it's listed in `required`.
@@ -90,6 +120,8 @@ JSON Schema describes JSON, so these specification extensions describe what it c
 | --------------------------------------------------------------- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `x-brand: true`                                                 | A component's string                          | Brands the string with the component's name, so a plain `string` isn't mistaken for it                                                                |
 | `x-trim: true`                                                  | A string                                      | Trims surrounding whitespace before validating                                                                                                        |
+| `x-empty-value: true`                                           | A boolean query parameter                     | Sent without a value when `true`, and left out when `false`; built into the parameter's `allowEmptyValue`                                             |
+| `x-query: "#/components/schemas/X"`                             | An operation                                  | The operation's query parameters are the properties of `X`; they're added to its `parameters` when the document is built                              |
 | `x-js-type: "Date"`                                             | `type: "string", format: "date-time"`         | Accepts a JavaScript `Date`, which JSON serializes as a timestamp                                                                                     |
 | `x-partial-of: "#/components/schemas/X"`                        | An object                                     | Has every property of `X`, including inherited ones, as optional; the properties are filled in when the document is built                             |
 | `x-minimum-ref` / `x-maximum-ref: "#/components/x-constants/X"` | A number                                      | Takes `minimum`/`maximum` from a constant, printed by name; the value is filled in when the document is built                                         |
@@ -99,7 +131,7 @@ JSON Schema describes JSON, so these specification extensions describe what it c
 | `x-remarks`                                                     | Any documented schema                         | Printed as a `@remarks` tag                                                                                                                           |
 | `components["x-constants"]`                                     | A module                                      | Named constants, e.g. `MAX_LEVEL: { description, const: 60 }`; a `$ref` annotates the constant's type                                                 |
 | `components["x-messages"]`                                      | A revision                                    | Custom error messages with their default (English) text; each schema library implements them in `src/<revision>/lang/`, exported under the same names |
-| `x-module`                                                      | A component                                   | The module the component is generated into; set when the document is built                                                                            |
+| `x-module`                                                      | A component or path                           | The module the component is generated into, or the path was written in; set when the document is built                                                |
 
 A component that's only a `$ref` (besides docs) is an alias, generated as another name for the referenced component.
 

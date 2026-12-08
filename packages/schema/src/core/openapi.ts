@@ -14,11 +14,41 @@ export const SCHEMA_REF_PREFIX = "#/components/schemas/";
 /** The prefix of a reference to a constant component, e.g. `#/components/x-constants/MAX_LEVEL`. */
 export const CONSTANT_REF_PREFIX = "#/components/x-constants/";
 
+/** The prefix of a reference to a parameter component, e.g. `#/components/parameters/ResourceId`. */
+export const PARAMETER_REF_PREFIX = "#/components/parameters/";
+
+/** The prefix of a reference to a header component, e.g. `#/components/headers/ETag`. */
+export const HEADER_REF_PREFIX = "#/components/headers/";
+
+/** The prefix of a reference to a response component, e.g. `#/components/responses/NotFound`. */
+export const RESPONSE_REF_PREFIX = "#/components/responses/";
+
+/** The HTTP methods of the operations a path can have. */
+export const HTTP_METHODS = ["get", "post", "put"] as const;
+
 /** A reference to a schema component. */
 export type SchemaRef = `${typeof SCHEMA_REF_PREFIX}${string}`;
 
 /** A reference to a constant component. */
 export type ConstantRef = `${typeof CONSTANT_REF_PREFIX}${string}`;
+
+/** A reference to a parameter component. */
+export interface ParameterRef {
+  readonly $ref: `${typeof PARAMETER_REF_PREFIX}${string}`;
+}
+
+/** A reference to a header component. */
+export interface HeaderRef {
+  readonly $ref: `${typeof HEADER_REF_PREFIX}${string}`;
+}
+
+/** A reference to a response component. */
+export interface ResponseRef {
+  readonly $ref: `${typeof RESPONSE_REF_PREFIX}${string}`;
+}
+
+/** An HTTP method an operation can use. */
+export type HttpMethod = (typeof HTTP_METHODS)[number];
 
 /** A primitive JSON Schema type, as used by the `type` keyword. */
 export type PrimitiveType = "array" | "boolean" | "integer" | "number" | "object" | "string";
@@ -146,6 +176,12 @@ export interface SchemaObject extends Annotations {
    */
   readonly "x-brand"?: boolean;
 
+  /**
+   * Extension: a boolean query parameter that's sent without a value when `true` (e.g. `?in_review`), and left out when
+   * `false`; built into the parameter's `allowEmptyValue`.
+   */
+  readonly "x-empty-value"?: boolean;
+
   /** Extension: whether surrounding whitespace is trimmed from a string before it's validated. */
   readonly "x-trim"?: boolean;
 
@@ -183,6 +219,121 @@ export interface ConstantObject extends Annotations {
   readonly "x-module"?: string;
 }
 
+/** An OpenAPI Parameter object; parameters are sent as a query string, path segment, or header. */
+export interface ParameterObject {
+  readonly name: string;
+  readonly in: "header" | "path" | "query";
+  readonly description?: string;
+
+  /** Whether the parameter must be sent; path parameters are always required. */
+  readonly required?: boolean;
+
+  readonly deprecated?: boolean;
+
+  /** Whether a query parameter can be sent without a value; see `x-empty-value`. */
+  readonly allowEmptyValue?: boolean;
+
+  /** How the value is serialized; arrays in a query string use `form` without `explode`, i.e. comma-separated. */
+  readonly style?: "form" | "simple";
+
+  readonly explode?: boolean;
+  readonly schema: SchemaObject;
+}
+
+/** An OpenAPI Header object, describing a response header. */
+export interface HeaderObject {
+  readonly description?: string;
+  readonly required?: boolean;
+  readonly deprecated?: boolean;
+  readonly schema: SchemaObject;
+}
+
+/** An OpenAPI Media Type object. */
+export interface MediaTypeObject {
+  readonly schema: SchemaObject;
+}
+
+/** The content of a request or response body, by media type; the WaniKani API only uses JSON. */
+export interface Content {
+  readonly "application/json": MediaTypeObject;
+}
+
+/** An OpenAPI Request Body object. */
+export interface RequestBodyObject {
+  readonly description?: string;
+  readonly required?: boolean;
+  readonly content: Content;
+}
+
+/** An OpenAPI Response object. */
+export interface ResponseObject {
+  readonly description: string;
+  readonly headers?: Readonly<Record<string, HeaderObject | HeaderRef>>;
+  readonly content?: Content;
+}
+
+/** The responses of an operation, keyed by HTTP status code, or `default` for any other. */
+export type Responses = Readonly<Record<string, ResponseObject | ResponseRef>>;
+
+/** A list of security schemes, keyed by name, that together authorize a request; scopes aren't used. */
+export type SecurityRequirement = Readonly<Record<string, readonly []>>;
+
+/** An OpenAPI Operation object: an HTTP method of a path. */
+export interface OperationObject {
+  /** A unique name for the operation, e.g. `getAssignments`. */
+  readonly operationId: string;
+
+  /** The tags the operation is grouped under, each defined in the document's `tags`. */
+  readonly tags?: readonly string[];
+
+  readonly summary?: string;
+  readonly description?: string;
+  readonly deprecated?: boolean;
+  readonly externalDocs?: ExternalDocumentation;
+  readonly parameters?: readonly (ParameterObject | ParameterRef)[];
+
+  /**
+   * Extension: a reference to an object schema whose properties are the operation's query parameters; each property is
+   * added to `parameters` when the document is built, with arrays serialized as comma-separated values.
+   */
+  readonly "x-query"?: SchemaRef;
+
+  readonly requestBody?: RequestBodyObject;
+  readonly responses: Responses;
+
+  /** The security requirements of the operation, replacing the document's. */
+  readonly security?: readonly SecurityRequirement[];
+}
+
+/** An OpenAPI Path Item object: the operations of a path, by HTTP method. */
+export interface PathItemObject extends Readonly<Partial<Record<HttpMethod, OperationObject>>> {
+  readonly summary?: string;
+  readonly description?: string;
+
+  /** Parameters shared by each of the path's operations. */
+  readonly parameters?: readonly (ParameterObject | ParameterRef)[];
+
+  /** Extension: the module the path was written in; set when the document is built. */
+  readonly "x-module"?: string;
+}
+
+/** The paths of an API, relative to its server URL; a path parameter is written in braces, e.g. `/subjects/{id}`. */
+export type Paths = Readonly<Record<`/${string}`, PathItemObject>>;
+
+/** An OpenAPI Security Scheme object; the WaniKani API uses a token sent as a bearer token. */
+export interface SecuritySchemeObject {
+  readonly type: "http";
+  readonly scheme: "bearer";
+  readonly description?: string;
+}
+
+/** An OpenAPI Tag object, grouping operations. */
+export interface TagObject {
+  readonly name: string;
+  readonly description?: string;
+  readonly externalDocs?: ExternalDocumentation;
+}
+
 /** The components of a module, as written in `src/<revision>/<module>.ts`. */
 export interface ModuleComponents {
   readonly schemas?: Readonly<Record<string, SchemaObject>>;
@@ -194,6 +345,9 @@ export interface ModuleComponents {
 /** A module of a revision, generated into its own file; a fragment of the revision's OpenAPI document. */
 export interface ModuleDefinition {
   readonly components: ModuleComponents;
+
+  /** The API paths of the module's resources. */
+  readonly paths?: Paths;
 }
 
 /** An OpenAPI Info object. */
@@ -215,6 +369,11 @@ export interface Server {
 
 /** The components of an OpenAPI document. */
 export interface Components extends ModuleComponents {
+  readonly parameters?: Readonly<Record<string, ParameterObject>>;
+  readonly headers?: Readonly<Record<string, HeaderObject>>;
+  readonly responses?: Readonly<Record<string, ResponseObject>>;
+  readonly securitySchemes?: Readonly<Record<string, SecuritySchemeObject>>;
+
   /**
    * Extension: custom error messages used by schemas, keyed by name, with their default (English) text. Runtime schema
    * libraries implement each message in their `lang` folder, exported under the same name.
@@ -228,13 +387,22 @@ export interface OpenApiDocument {
   readonly info: Info;
   readonly externalDocs?: ExternalDocumentation;
   readonly servers?: readonly Server[];
+
+  /** The security requirements of every operation, unless an operation has its own. */
+  readonly security?: readonly SecurityRequirement[];
+
+  readonly tags?: readonly TagObject[];
+  readonly paths?: Paths;
   readonly components: Components;
 }
 
 /** The definition of a revision, as written in `src/<revision>/index.ts`. */
-export interface RevisionDefinition extends Omit<OpenApiDocument, "components"> {
-  /** Components shared by the revision, i.e. its custom error messages; schemas and constants belong in modules. */
-  readonly components?: Pick<Components, "x-messages">;
+export interface RevisionDefinition extends Omit<OpenApiDocument, "components" | "paths"> {
+  /**
+   * Components shared by the revision: its custom error messages, and the parameters, headers, responses and security
+   * schemes shared by paths. Schemas, constants and paths belong in modules.
+   */
+  readonly components?: Omit<Components, keyof ModuleComponents>;
 
   /** Extension: the revision's modules, keyed by the file name they're generated into, without an extension. */
   readonly "x-modules": Readonly<Record<string, ModuleDefinition>>;
@@ -243,7 +411,7 @@ export interface RevisionDefinition extends Omit<OpenApiDocument, "components"> 
 /**
  * Gets the component name of a reference.
  *
- * @param ref A reference to a schema or constant component
+ * @param ref A reference to a component
  * @returns The component name
  */
 export function refName(ref: string): string {

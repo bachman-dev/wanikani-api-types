@@ -6,9 +6,11 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   GENERATED_HEADER,
+  HTTP_METHODS,
   type ModuleDefinition,
   type NumberShape,
   type OpenApiDocument,
+  type Paths,
   type RevisionDefinition,
   type SchemaObject,
   buildDocument,
@@ -121,6 +123,18 @@ function throughJson(document: OpenApiDocument): OpenApiDocument {
     throw new TypeError("Expected a document");
   }
   return parsed;
+}
+
+/**
+ * Lists the IDs of a document's operations.
+ *
+ * @param document An OpenAPI document
+ * @returns The operation IDs
+ */
+function operationIdsOf(document: OpenApiDocument): string[] {
+  return Object.values(document.paths ?? {}).flatMap((item) =>
+    HTTP_METHODS.flatMap((method) => item[method]?.operationId ?? []),
+  );
 }
 
 describe("renderJsDoc", () => {
@@ -386,6 +400,165 @@ describe("validateDocument", () => {
   });
 });
 
+describe("paths", () => {
+  const things = defineModule({
+    components: {
+      schemas: {
+        Thing: { type: "object", properties: { name: { type: "string" } } },
+        ThingParameters: {
+          type: "object",
+          required: ["name"],
+          properties: {
+            ids: { description: "Only these things.", type: "array", items: { type: "integer" } },
+            name: { type: "string" },
+            flagged: { type: "boolean", "x-empty-value": true },
+          },
+        },
+      },
+    },
+    paths: {
+      "/things": {
+        get: {
+          operationId: "getThings",
+          tags: ["Things"],
+          parameters: [{ $ref: "#/components/parameters/Revision" }],
+          "x-query": "#/components/schemas/ThingParameters",
+          responses: {
+            200: {
+              description: "The things.",
+              content: { "application/json": { schema: { $ref: "#/components/schemas/Thing" } } },
+            },
+          },
+        },
+      },
+    },
+  });
+  const definition: RevisionDefinition = {
+    ...testRevision({ things }),
+    security: [{ token: [] }],
+    tags: [{ name: "Things" }],
+    components: {
+      securitySchemes: { token: { type: "http", scheme: "bearer" } },
+      parameters: { Revision: { name: "Revision", in: "header", schema: { type: "string" } } },
+    },
+  };
+
+  /**
+   * Lists the problems of a test revision with the given paths added to its module.
+   *
+   * @param paths The paths to add
+   * @returns The document's problems
+   */
+  function pathProblemsOf(paths: Paths): string[] {
+    const module = { ...things, paths: { ...things.paths, ...paths } };
+    return validateDocument(buildDocument({ ...definition, "x-modules": { things: module } }).document);
+  }
+
+  const success = { 200: { description: "OK." } };
+
+  it("adds each operation's query parameters, with arrays as comma-separated values", () => {
+    const { document, problems } = buildDocument(definition);
+    expect(problems).toStrictEqual([]);
+    expect(validateDocument(document)).toStrictEqual([]);
+    expect(document.paths?.["/things"]?.["x-module"]).toBe("things");
+    expect(document.paths?.["/things"]?.get?.parameters).toStrictEqual([
+      { $ref: "#/components/parameters/Revision" },
+      {
+        name: "ids",
+        in: "query",
+        description: "Only these things.",
+        style: "form",
+        explode: false,
+        schema: { type: "array", items: { type: "integer" } },
+      },
+      { name: "name", in: "query", required: true, schema: { type: "string" } },
+      {
+        name: "flagged",
+        in: "query",
+        allowEmptyValue: true,
+        schema: { type: "boolean", "x-empty-value": true },
+      },
+    ]);
+  });
+  it("reports paths defined more than once", () => {
+    expect(buildDocument({ ...definition, "x-modules": { things, again: things } }).problems).toStrictEqual([
+      "Thing is defined more than once",
+      "ThingParameters is defined more than once",
+      "The path /things is defined more than once",
+    ]);
+  });
+  it("reports path parameters that don't match their path", () => {
+    expect(
+      pathProblemsOf({
+        "/things/{id}": { get: { operationId: "getThing", responses: success } },
+        "/other/{id}": {
+          parameters: [{ name: "key", in: "path", schema: { type: "string" } }],
+          get: { operationId: "getOther", responses: success },
+        },
+      }),
+    ).toStrictEqual([
+      'paths["/things/{id}"].get needs a path parameter named id',
+      'paths["/other/{id}"].parameters[0] is a path parameter, so it needs to be required',
+      'paths["/other/{id}"].get needs a path parameter named id',
+      'paths["/other/{id}"].get has a path parameter named key, which isn\'t in its path',
+    ]);
+  });
+  it("reports operations that are misnamed, untagged or unsecured", () => {
+    expect(
+      pathProblemsOf({
+        "/a": { get: { operationId: "getThings", tags: ["Missing"], security: [{ missing: [] }], responses: success } },
+        "/b": { put: { operationId: "not valid", responses: { default: { description: "Error." } } } },
+        "/c": {},
+      }),
+    ).toStrictEqual([
+      'paths["/a"].get has the operationId getThings, which is used more than once',
+      "paths[\"/a\"].get has the tag Missing, which isn't in the document's tags",
+      'paths["/a"].get requires the security scheme missing, which doesn\'t exist',
+      'paths["/b"].put has the operationId not valid, which isn\'t a valid name',
+      'paths["/b"].put needs a successful (2XX) response',
+      'paths["/c"] needs at least one operation',
+    ]);
+  });
+  it("reports references that don't exist, and unsupported parameters and schemas", () => {
+    expect(
+      pathProblemsOf({
+        "/a": {
+          get: {
+            operationId: "getA",
+            "x-query": "#/components/schemas/Thing",
+            parameters: [
+              { $ref: "#/components/parameters/Missing" },
+              { name: "Revision", in: "header", allowEmptyValue: true, schema: { type: "string" } },
+              { name: "Revision", in: "header", schema: { type: "string" } },
+            ],
+            responses: {
+              200: { description: "OK.", headers: { Missing: { $ref: "#/components/headers/Missing" } } },
+              404: { $ref: "#/components/responses/Missing" },
+            },
+          },
+        },
+        "/b": {
+          post: {
+            operationId: "postB",
+            "x-query": "#/components/schemas/Missing",
+            requestBody: { content: { "application/json": { schema: { type: "string", minimum: 1 } } } },
+            responses: success,
+          },
+        },
+        "/c": { get: { operationId: "getC", "x-query": "#/components/schemas/ThingParameters", responses: success } },
+      }),
+    ).toStrictEqual([
+      'paths["/a"].get.parameters[0] references #/components/parameters/Missing, which doesn\'t exist',
+      'paths["/a"].get.parameters[1] has allowEmptyValue, which is only allowed for a query parameter',
+      'paths["/a"].get has the header parameter "Revision" more than once',
+      'paths["/a"].get.responses["200"].headers["Missing"] references #/components/headers/Missing, which doesn\'t exist',
+      'paths["/a"].get.responses["404"] references #/components/responses/Missing, which doesn\'t exist',
+      'paths["/b"].post references #/components/schemas/Missing, which doesn\'t exist',
+      'paths["/b"].post.requestBody.content["application/json"].schema has minimum, which isn\'t supported for a schema with a shape of string',
+    ]);
+  });
+});
+
 describe("defineRevision", () => {
   it("throws with every problem in the revision", () => {
     expect(() =>
@@ -450,6 +623,15 @@ describe("the latest revision", () => {
       ["SafeInteger", "schema"],
       ["DatableString", "schema"],
     ]);
+  });
+  it("describes every operation, with its query parameters", () => {
+    expect(operationIdsOf(revision.document)).toHaveLength(25);
+    expect(revision.document.paths?.["/assignments"]?.get?.parameters).toContainEqual(
+      expect.objectContaining({ name: "in_review", allowEmptyValue: true }),
+    );
+    expect(revision.document.paths?.["/subjects"]?.get?.parameters).toContainEqual(
+      expect.objectContaining({ name: "types", style: "form", explode: false }),
+    );
   });
   it("finds deprecated properties", () => {
     expect(

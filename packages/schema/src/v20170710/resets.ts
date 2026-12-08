@@ -1,4 +1,5 @@
 import { defineModule } from "../core/index.js";
+import { getParameters, getResponses, notFoundResponse, resourceIdParameters, responseHeaders } from "./http.js";
 
 export default defineModule({
   components: {
@@ -70,6 +71,47 @@ export default defineModule({
         description: "Parameters that can be passed to the WaniKani API to filter a request for a Reset Collection.",
         externalDocs: { url: "https://docs.api.wanikani.com/20170710/#get-all-resets" },
         $ref: "#/components/schemas/CollectionParameters",
+      },
+    },
+  },
+  paths: {
+    "/resets": {
+      get: {
+        operationId: "getResets",
+        tags: ["Resets"],
+        summary: "Get all resets",
+        description: "Returns a collection of all resets, ordered by ascending `created_at`, 500 at a time.",
+        externalDocs: { url: "https://docs.api.wanikani.com/20170710/#get-all-resets" },
+        parameters: getParameters,
+        "x-query": "#/components/schemas/ResetParameters",
+        responses: {
+          200: {
+            description: "A page of resets.",
+            headers: responseHeaders,
+            content: { "application/json": { schema: { $ref: "#/components/schemas/ResetCollection" } } },
+          },
+          ...getResponses,
+        },
+      },
+    },
+    "/resets/{id}": {
+      parameters: resourceIdParameters,
+      get: {
+        operationId: "getReset",
+        tags: ["Resets"],
+        summary: "Get a specific reset",
+        description: "Retrieves a specific reset by its `id`.",
+        externalDocs: { url: "https://docs.api.wanikani.com/20170710/#get-a-specific-reset" },
+        parameters: getParameters,
+        responses: {
+          200: {
+            description: "The reset.",
+            headers: responseHeaders,
+            content: { "application/json": { schema: { $ref: "#/components/schemas/Reset" } } },
+          },
+          ...getResponses,
+          ...notFoundResponse,
+        },
       },
     },
   },

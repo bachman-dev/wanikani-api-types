@@ -1,4 +1,5 @@
 import { defineModule } from "../core/index.js";
+import { getParameters, getResponses, notFoundResponse, resourceIdParameters, responseHeaders } from "./http.js";
 
 export default defineModule({
   components: {
@@ -64,6 +65,47 @@ export default defineModule({
           "Parameters that can be passed to the WaniKani API to filter a request for a Voice Actor Collection.",
         externalDocs: { url: "https://docs.api.wanikani.com/20170710/#get-all-voice-actors" },
         $ref: "#/components/schemas/CollectionParameters",
+      },
+    },
+  },
+  paths: {
+    "/voice_actors": {
+      get: {
+        operationId: "getVoiceActors",
+        tags: ["Voice Actors"],
+        summary: "Get all voice actors",
+        description: "Returns a collection of all voice actors, ordered by ascending `created_at`, 500 at a time.",
+        externalDocs: { url: "https://docs.api.wanikani.com/20170710/#get-all-voice-actors" },
+        parameters: getParameters,
+        "x-query": "#/components/schemas/VoiceActorParameters",
+        responses: {
+          200: {
+            description: "A page of voice actors.",
+            headers: responseHeaders,
+            content: { "application/json": { schema: { $ref: "#/components/schemas/VoiceActorCollection" } } },
+          },
+          ...getResponses,
+        },
+      },
+    },
+    "/voice_actors/{id}": {
+      parameters: resourceIdParameters,
+      get: {
+        operationId: "getVoiceActor",
+        tags: ["Voice Actors"],
+        summary: "Get a specific voice actor",
+        description: "Retrieves a specific voice actor by its `id`.",
+        externalDocs: { url: "https://docs.api.wanikani.com/20170710/#get-a-specific-voice-actor" },
+        parameters: getParameters,
+        responses: {
+          200: {
+            description: "The voice actor.",
+            headers: responseHeaders,
+            content: { "application/json": { schema: { $ref: "#/components/schemas/VoiceActor" } } },
+          },
+          ...getResponses,
+          ...notFoundResponse,
+        },
       },
     },
   },

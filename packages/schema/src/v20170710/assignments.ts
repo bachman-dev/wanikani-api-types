@@ -1,4 +1,13 @@
 import { defineModule } from "../core/index.js";
+import {
+  getParameters,
+  getResponses,
+  notFoundResponse,
+  resourceIdParameters,
+  responseHeaders,
+  writeParameters,
+  writeResponses,
+} from "./http.js";
 
 export default defineModule({
   components: {
@@ -143,14 +152,17 @@ export default defineModule({
               immediately_available_for_lessons: {
                 description: "When set to `true`, returns assignments which are immediately available for lessons.",
                 type: "boolean",
+                "x-empty-value": true,
               },
               immediately_available_for_review: {
                 description: "When set to `true`, returns assignments which are immediately available for review.",
                 type: "boolean",
+                "x-empty-value": true,
               },
               in_review: {
                 description: "When set to `true`, returns assignments which are in the review state.",
                 type: "boolean",
+                "x-empty-value": true,
               },
               levels: {
                 description:
@@ -204,6 +216,72 @@ export default defineModule({
               },
             },
           },
+        },
+      },
+    },
+  },
+  paths: {
+    "/assignments": {
+      get: {
+        operationId: "getAssignments",
+        tags: ["Assignments"],
+        summary: "Get all assignments",
+        description: "Returns a collection of all assignments, ordered by ascending `created_at`, 500 at a time.",
+        externalDocs: { url: "https://docs.api.wanikani.com/20170710/#get-all-assignments" },
+        parameters: getParameters,
+        "x-query": "#/components/schemas/AssignmentParameters",
+        responses: {
+          200: {
+            description: "A page of assignments.",
+            headers: responseHeaders,
+            content: { "application/json": { schema: { $ref: "#/components/schemas/AssignmentCollection" } } },
+          },
+          ...getResponses,
+        },
+      },
+    },
+    "/assignments/{id}": {
+      parameters: resourceIdParameters,
+      get: {
+        operationId: "getAssignment",
+        tags: ["Assignments"],
+        summary: "Get a specific assignment",
+        description: "Retrieves a specific assignment by its `id`.",
+        externalDocs: { url: "https://docs.api.wanikani.com/20170710/#get-a-specific-assignment" },
+        parameters: getParameters,
+        responses: {
+          200: {
+            description: "The assignment.",
+            headers: responseHeaders,
+            content: { "application/json": { schema: { $ref: "#/components/schemas/Assignment" } } },
+          },
+          ...getResponses,
+          ...notFoundResponse,
+        },
+      },
+    },
+    "/assignments/{id}/start": {
+      parameters: resourceIdParameters,
+      put: {
+        operationId: "startAssignment",
+        tags: ["Assignments"],
+        summary: "Start an assignment",
+        description:
+          "Marks the assignment as started, moving it from lessons to reviews. The assignment's subject level needs to be at most the user's level and `subscription.max_level_granted`, and it needs to be unlocked but not yet started (`srs_stage` of `0`).",
+        externalDocs: { url: "https://docs.api.wanikani.com/20170710/#start-an-assignment" },
+        parameters: writeParameters,
+        requestBody: {
+          required: false,
+          content: { "application/json": { schema: { $ref: "#/components/schemas/AssignmentPayload" } } },
+        },
+        responses: {
+          200: {
+            description: "The started assignment.",
+            headers: responseHeaders,
+            content: { "application/json": { schema: { $ref: "#/components/schemas/Assignment" } } },
+          },
+          ...writeResponses,
+          ...notFoundResponse,
         },
       },
     },
