@@ -112,59 +112,58 @@ export default defineModule({
           },
         },
       },
+      RadicalCharacterImagePng: {
+        description: "A PNG image representing a radical subject.",
+        externalDocs: { url: "https://docs.api.wanikani.com/20170710/#subjects" },
+        type: "object",
+        required: ["content_type", "metadata", "url"],
+        properties: {
+          content_type: { description: "The content type of the image.", type: "string", const: "image/png" },
+          metadata: {
+            description: "Details about the image. Each `content_type` returns a uniquely structured object.",
+            type: "object",
+            required: ["color", "dimensions", "style_name"],
+            properties: {
+              color: { description: "Color of the asset in hexadecimal", type: "string" },
+              dimensions: { description: "Dimension of the asset in pixels", type: "string" },
+              style_name: { description: "A name descriptor", type: "string" },
+            },
+          },
+          url: { description: "The location of the image.", type: "string" },
+        },
+      },
+      RadicalCharacterImageSvg: {
+        description: "An SVG image representing a radical subject.",
+        externalDocs: { url: "https://docs.api.wanikani.com/20170710/#subjects" },
+        type: "object",
+        required: ["content_type", "metadata", "url"],
+        properties: {
+          content_type: { description: "The content type of the image.", type: "string", const: "image/svg+xml" },
+          metadata: {
+            description: "Details about the image. Each `content_type` returns a uniquely structured object.",
+            type: "object",
+            required: ["inline_styles"],
+            properties: {
+              inline_styles: { description: "The SVG asset contains built-in CSS styling.", type: "boolean" },
+            },
+          },
+          url: { description: "The location of the image.", type: "string" },
+        },
+      },
       RadicalCharacterImage: {
         description: "An image representing a radical subject.",
         externalDocs: { url: "https://docs.api.wanikani.com/20170710/#subjects" },
-        allOf: [
-          {
-            type: "object",
-            required: ["url"],
-            properties: {
-              url: { description: "The location of the image.", type: "string" },
-            },
-          },
-          {
-            oneOf: [
-              {
-                type: "object",
-                required: ["content_type", "metadata"],
-                properties: {
-                  content_type: { description: "The content type of the image.", type: "string", const: "image/png" },
-                  metadata: {
-                    description: "Details about the image. Each `content_type` returns a uniquely structured object.",
-                    type: "object",
-                    required: ["color", "dimensions", "style_name"],
-                    properties: {
-                      color: { description: "Color of the asset in hexadecimal", type: "string" },
-                      dimensions: { description: "Dimension of the asset in pixels", type: "string" },
-                      style_name: { description: "A name descriptor", type: "string" },
-                    },
-                  },
-                },
-              },
-              {
-                type: "object",
-                required: ["content_type", "metadata"],
-                properties: {
-                  content_type: {
-                    description: "The content type of the image.",
-                    type: "string",
-                    const: "image/svg+xml",
-                  },
-                  metadata: {
-                    description: "Details about the image. Each `content_type` returns a uniquely structured object.",
-                    type: "object",
-                    required: ["inline_styles"],
-                    properties: {
-                      inline_styles: { description: "The SVG asset contains built-in CSS styling.", type: "boolean" },
-                    },
-                  },
-                },
-              },
-            ],
-            discriminator: { propertyName: "content_type" },
-          },
+        oneOf: [
+          { $ref: "#/components/schemas/RadicalCharacterImagePng" },
+          { $ref: "#/components/schemas/RadicalCharacterImageSvg" },
         ],
+        discriminator: {
+          propertyName: "content_type",
+          mapping: {
+            "image/png": "#/components/schemas/RadicalCharacterImagePng",
+            "image/svg+xml": "#/components/schemas/RadicalCharacterImageSvg",
+          },
+        },
       },
       RadicalData: {
         description: "Data returned only for radical subjects.",
@@ -413,6 +412,73 @@ export default defineModule({
           },
         ],
       },
+      KanaVocabulary: {
+        description: "A kana-only vocabulary subject.",
+        externalDocs: { url: "https://docs.api.wanikani.com/20170710/#subjects" },
+        allOf: [
+          { $ref: "#/components/schemas/BaseResource" },
+          {
+            type: "object",
+            required: ["data", "id", "object"],
+            properties: {
+              data: {
+                description: "Data for the returned kana-only vocabulary.",
+                $ref: "#/components/schemas/KanaVocabularyData",
+              },
+              id: { description: "A unique number identifying the subject.", $ref: "#/components/schemas/SafeInteger" },
+              object: { description: "The kind of object returned.", type: "string", const: "kana_vocabulary" },
+            },
+          },
+        ],
+      },
+      Kanji: {
+        description: "A kanji subject.",
+        externalDocs: { url: "https://docs.api.wanikani.com/20170710/#subjects" },
+        allOf: [
+          { $ref: "#/components/schemas/BaseResource" },
+          {
+            type: "object",
+            required: ["data", "id", "object"],
+            properties: {
+              data: { description: "Data for the returned kanji.", $ref: "#/components/schemas/KanjiData" },
+              id: { description: "A unique number identifying the subject.", $ref: "#/components/schemas/SafeInteger" },
+              object: { description: "The kind of object returned.", type: "string", const: "kanji" },
+            },
+          },
+        ],
+      },
+      Radical: {
+        description: "A radical subject.",
+        externalDocs: { url: "https://docs.api.wanikani.com/20170710/#subjects" },
+        allOf: [
+          { $ref: "#/components/schemas/BaseResource" },
+          {
+            type: "object",
+            required: ["data", "id", "object"],
+            properties: {
+              data: { description: "Data for the returned radical.", $ref: "#/components/schemas/RadicalData" },
+              id: { description: "A unique number identifying the subject.", $ref: "#/components/schemas/SafeInteger" },
+              object: { description: "The kind of object returned.", type: "string", const: "radical" },
+            },
+          },
+        ],
+      },
+      Vocabulary: {
+        description: "A vocabulary subject.",
+        externalDocs: { url: "https://docs.api.wanikani.com/20170710/#subjects" },
+        allOf: [
+          { $ref: "#/components/schemas/BaseResource" },
+          {
+            type: "object",
+            required: ["data", "id", "object"],
+            properties: {
+              data: { description: "Data for the returned vocabulary.", $ref: "#/components/schemas/VocabularyData" },
+              id: { description: "A unique number identifying the subject.", $ref: "#/components/schemas/SafeInteger" },
+              object: { description: "The kind of object returned.", type: "string", const: "vocabulary" },
+            },
+          },
+        ],
+      },
       Subject: {
         description: [
           "The exact structure of a subject depends on the subject type. The available subject types are `kana_vocabulary`, `kanji`, `radical`, and `vocabulary`. Note that any attributes called out for the specific subject type behaves differently than the common attribute of the same name.",
@@ -421,66 +487,21 @@ export default defineModule({
         ].join("\n"),
         externalDocs: { url: "https://docs.api.wanikani.com/20170710/#subjects" },
         "x-type-guard": true,
-        allOf: [
-          {
-            allOf: [
-              { $ref: "#/components/schemas/BaseResource" },
-              {
-                type: "object",
-                required: ["id"],
-                properties: {
-                  id: {
-                    description: "A unique number identifying the subject.",
-                    $ref: "#/components/schemas/SafeInteger",
-                  },
-                },
-              },
-            ],
-          },
-          {
-            oneOf: [
-              {
-                type: "object",
-                required: ["data", "object"],
-                properties: {
-                  data: {
-                    description: "Data for the returned kana-only vocabulary.",
-                    $ref: "#/components/schemas/KanaVocabularyData",
-                  },
-                  object: { description: "The kind of object returned.", type: "string", const: "kana_vocabulary" },
-                },
-              },
-              {
-                type: "object",
-                required: ["data", "object"],
-                properties: {
-                  data: { description: "Data for the returned kanji.", $ref: "#/components/schemas/KanjiData" },
-                  object: { description: "The kind of object returned.", type: "string", const: "kanji" },
-                },
-              },
-              {
-                type: "object",
-                required: ["data", "object"],
-                properties: {
-                  data: { description: "Data for the returned radical.", $ref: "#/components/schemas/RadicalData" },
-                  object: { description: "The kind of object returned.", type: "string", const: "radical" },
-                },
-              },
-              {
-                type: "object",
-                required: ["data", "object"],
-                properties: {
-                  data: {
-                    description: "Data for the returned vocabulary.",
-                    $ref: "#/components/schemas/VocabularyData",
-                  },
-                  object: { description: "The kind of object returned.", type: "string", const: "vocabulary" },
-                },
-              },
-            ],
-            discriminator: { propertyName: "object" },
-          },
+        oneOf: [
+          { $ref: "#/components/schemas/KanaVocabulary" },
+          { $ref: "#/components/schemas/Kanji" },
+          { $ref: "#/components/schemas/Radical" },
+          { $ref: "#/components/schemas/Vocabulary" },
         ],
+        discriminator: {
+          propertyName: "object",
+          mapping: {
+            kana_vocabulary: "#/components/schemas/KanaVocabulary",
+            kanji: "#/components/schemas/Kanji",
+            radical: "#/components/schemas/Radical",
+            vocabulary: "#/components/schemas/Vocabulary",
+          },
+        },
       },
       SubjectCollection: {
         description: "A collection of subjects of mixed or unknown types returned from the WaniKani API.",

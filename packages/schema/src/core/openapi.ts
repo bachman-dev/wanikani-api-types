@@ -84,7 +84,14 @@ export interface Annotations {
 
 /** The OpenAPI discriminator of a `oneOf` or `anyOf` whose options are objects told apart by a property. */
 export interface Discriminator {
+  /** The property each option has, with a different `const` value in each. */
   readonly propertyName: string;
+
+  /**
+   * The option for each value of the property, when every option is a reference to a component; lets other OpenAPI
+   * tools tell the options apart.
+   */
+  readonly mapping?: Readonly<Record<string, SchemaRef>>;
 }
 
 /**

@@ -8,7 +8,7 @@ import {
 } from "./components.js";
 import { dependencyGraph, findCycle } from "./graph.js";
 import { CONSTANT_REF_PREFIX, type OpenApiDocument, SCHEMA_REF_PREFIX, type SchemaObject, refName } from "./openapi.js";
-import { isObjectComponent, shapeOf } from "./shape.js";
+import { isObjectComponent, objectProperties, shapeOf } from "./shape.js";
 import type { Shape } from "./shapes.js";
 import checkPaths from "./validate-paths.js";
 
@@ -68,6 +68,44 @@ function checkMessages(schema: SchemaObject, path: string, context: Context): vo
   }
 }
 
+function discriminatorValue(
+  option: SchemaObject,
+  propertyName: string,
+  context: Context,
+): boolean | number | string | undefined {
+  if (option.$ref !== undefined) {
+    const name = refName(option.$ref);
+    const property = isObjectComponent(name, context.components)
+      ? objectProperties(name, context.components).find((candidate) => candidate.key === propertyName)
+      : undefined;
+    return property?.optional === false ? property.schema.const : undefined;
+  }
+  return option.type === "object" && option.required?.includes(propertyName) === true
+    ? option.properties?.[propertyName]?.const
+    : undefined;
+}
+
+function checkMapping(
+  mapping: Readonly<Record<string, string>>,
+  options: readonly { readonly ref: string | undefined; readonly value: boolean | number | string | undefined }[],
+  path: string,
+  context: Context,
+): void {
+  for (const [index, { ref, value }] of options.entries()) {
+    if (ref === undefined) {
+      context.problems.push(`${path} has a discriminator mapping, so option ${index} needs to be a $ref`);
+    } else if (value !== undefined && mapping[String(value)] !== ref) {
+      context.problems.push(`${path} needs a discriminator mapping of "${String(value)}" to ${ref}`);
+    }
+  }
+  const values = new Set(options.map(({ value }) => String(value)));
+  for (const key of Object.keys(mapping)) {
+    if (!values.has(key)) {
+      context.problems.push(`${path} has a discriminator mapping of "${key}", which none of its options have`);
+    }
+  }
+}
+
 function checkUnion(schema: SchemaObject, options: readonly SchemaObject[], path: string, context: Context): void {
   if (options.length < MIN_OPTIONS) {
     context.problems.push(`${path} needs at least two options`);
@@ -76,11 +114,20 @@ function checkUnion(schema: SchemaObject, options: readonly SchemaObject[], path
   if (propertyName === undefined) {
     return;
   }
-  for (const [index, option] of options.entries()) {
-    const property = option.properties?.[propertyName];
-    if (option.type !== "object" || property?.const === undefined || option.required?.includes(propertyName) !== true) {
+  const values = options.map((option, index) => {
+    const value = discriminatorValue(option, propertyName, context);
+    if (value === undefined) {
       context.problems.push(`${path} option ${index} needs a required "${propertyName}" property with a const value`);
     }
+    return { ref: option.$ref, value };
+  });
+  const defined = values.filter(({ value }) => value !== undefined);
+  if (new Set(defined.map(({ value }) => value)).size !== defined.length) {
+    context.problems.push(`${path} has options with the same "${propertyName}" value`);
+  }
+  const mapping = schema.discriminator?.mapping;
+  if (mapping !== undefined) {
+    checkMapping(mapping, values, path, context);
   }
 }
 

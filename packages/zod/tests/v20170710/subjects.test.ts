@@ -80,6 +80,21 @@ describe("Subjects", () => {
     expect(() => WaniKani.Subject.parse(kanaVocabulary)).not.toThrow();
     expect(WaniKani.isSubject(kanaVocabulary)).toBe(true);
   });
+  testFor("Real Radical matches its variant", ({ radical }) => {
+    expect(() => WaniKani.Radical.parse(radical)).not.toThrow();
+  });
+  testFor("Real Kanji matches its variant", ({ kanji }) => {
+    expect(() => WaniKani.Kanji.parse(kanji)).not.toThrow();
+  });
+  testFor("Real Vocabulary matches its variant", ({ vocabulary }) => {
+    expect(() => WaniKani.Vocabulary.parse(vocabulary)).not.toThrow();
+  });
+  testFor("Real KanaVocabulary matches its variant", ({ kanaVocabulary }) => {
+    expect(() => WaniKani.KanaVocabulary.parse(kanaVocabulary)).not.toThrow();
+  });
+  testFor("A subject doesn't match another variant", ({ radical }) => {
+    expect(() => WaniKani.Kanji.parse(radical)).toThrow("component_subject_ids");
+  });
 });
 
 describe("Subject Collections", () => {

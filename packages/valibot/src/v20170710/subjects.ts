@@ -120,41 +120,52 @@ export const SubjectBaseData = v.object({
 });
 
 /**
+ * A PNG image representing a radical subject.
+ *
+ * @see {@link https://docs.api.wanikani.com/20170710/#subjects}
+ */
+export type RadicalCharacterImagePng = Types.RadicalCharacterImagePng;
+export const RadicalCharacterImagePng = v.object({
+  /** The content type of the image. */
+  content_type: v.literal("image/png"),
+  /** Details about the image. Each `content_type` returns a uniquely structured object. */
+  metadata: v.object({
+    /** Color of the asset in hexadecimal */
+    color: v.string(),
+    /** Dimension of the asset in pixels */
+    dimensions: v.string(),
+    /** A name descriptor */
+    style_name: v.string(),
+  }),
+  /** The location of the image. */
+  url: v.string(),
+});
+
+/**
+ * An SVG image representing a radical subject.
+ *
+ * @see {@link https://docs.api.wanikani.com/20170710/#subjects}
+ */
+export type RadicalCharacterImageSvg = Types.RadicalCharacterImageSvg;
+export const RadicalCharacterImageSvg = v.object({
+  /** The content type of the image. */
+  content_type: v.literal("image/svg+xml"),
+  /** Details about the image. Each `content_type` returns a uniquely structured object. */
+  metadata: v.object({
+    /** The SVG asset contains built-in CSS styling. */
+    inline_styles: v.boolean(),
+  }),
+  /** The location of the image. */
+  url: v.string(),
+});
+
+/**
  * An image representing a radical subject.
  *
  * @see {@link https://docs.api.wanikani.com/20170710/#subjects}
  */
 export type RadicalCharacterImage = Types.RadicalCharacterImage;
-export const RadicalCharacterImage = v.intersect([
-  v.object({
-    /** The location of the image. */
-    url: v.string(),
-  }),
-  v.variant("content_type", [
-    v.object({
-      /** The content type of the image. */
-      content_type: v.literal("image/png"),
-      /** Details about the image. Each `content_type` returns a uniquely structured object. */
-      metadata: v.object({
-        /** Color of the asset in hexadecimal */
-        color: v.string(),
-        /** Dimension of the asset in pixels */
-        dimensions: v.string(),
-        /** A name descriptor */
-        style_name: v.string(),
-      }),
-    }),
-    v.object({
-      /** The content type of the image. */
-      content_type: v.literal("image/svg+xml"),
-      /** Details about the image. Each `content_type` returns a uniquely structured object. */
-      metadata: v.object({
-        /** The SVG asset contains built-in CSS styling. */
-        inline_styles: v.boolean(),
-      }),
-    }),
-  ]),
-]);
+export const RadicalCharacterImage = v.variant("content_type", [RadicalCharacterImagePng, RadicalCharacterImageSvg]);
 
 /**
  * Data returned only for radical subjects.
@@ -339,6 +350,86 @@ export const KanaVocabularyData = v.object(
 );
 
 /**
+ * A kana-only vocabulary subject.
+ *
+ * @see {@link https://docs.api.wanikani.com/20170710/#subjects}
+ */
+export type KanaVocabulary = Types.KanaVocabulary;
+export const KanaVocabulary = v.object(
+  v.entriesFromObjects([
+    BaseResource,
+    v.object({
+      /** Data for the returned kana-only vocabulary. */
+      data: KanaVocabularyData,
+      /** A unique number identifying the subject. */
+      id: SafeInteger,
+      /** The kind of object returned. */
+      object: v.literal("kana_vocabulary"),
+    }),
+  ]),
+);
+
+/**
+ * A kanji subject.
+ *
+ * @see {@link https://docs.api.wanikani.com/20170710/#subjects}
+ */
+export type Kanji = Types.Kanji;
+export const Kanji = v.object(
+  v.entriesFromObjects([
+    BaseResource,
+    v.object({
+      /** Data for the returned kanji. */
+      data: KanjiData,
+      /** A unique number identifying the subject. */
+      id: SafeInteger,
+      /** The kind of object returned. */
+      object: v.literal("kanji"),
+    }),
+  ]),
+);
+
+/**
+ * A radical subject.
+ *
+ * @see {@link https://docs.api.wanikani.com/20170710/#subjects}
+ */
+export type Radical = Types.Radical;
+export const Radical = v.object(
+  v.entriesFromObjects([
+    BaseResource,
+    v.object({
+      /** Data for the returned radical. */
+      data: RadicalData,
+      /** A unique number identifying the subject. */
+      id: SafeInteger,
+      /** The kind of object returned. */
+      object: v.literal("radical"),
+    }),
+  ]),
+);
+
+/**
+ * A vocabulary subject.
+ *
+ * @see {@link https://docs.api.wanikani.com/20170710/#subjects}
+ */
+export type Vocabulary = Types.Vocabulary;
+export const Vocabulary = v.object(
+  v.entriesFromObjects([
+    BaseResource,
+    v.object({
+      /** Data for the returned vocabulary. */
+      data: VocabularyData,
+      /** A unique number identifying the subject. */
+      id: SafeInteger,
+      /** The kind of object returned. */
+      object: v.literal("vocabulary"),
+    }),
+  ]),
+);
+
+/**
  * The exact structure of a subject depends on the subject type. The available subject types are `kana_vocabulary`,
  * `kanji`, `radical`, and `vocabulary`. Note that any attributes called out for the specific subject type behaves
  * differently than the common attribute of the same name.
@@ -348,43 +439,7 @@ export const KanaVocabularyData = v.object(
  * @see {@link https://docs.api.wanikani.com/20170710/#subjects}
  */
 export type Subject = Types.Subject;
-export const Subject = v.intersect([
-  v.object(
-    v.entriesFromObjects([
-      BaseResource,
-      v.object({
-        /** A unique number identifying the subject. */
-        id: SafeInteger,
-      }),
-    ]),
-  ),
-  v.variant("object", [
-    v.object({
-      /** Data for the returned kana-only vocabulary. */
-      data: KanaVocabularyData,
-      /** The kind of object returned. */
-      object: v.literal("kana_vocabulary"),
-    }),
-    v.object({
-      /** Data for the returned kanji. */
-      data: KanjiData,
-      /** The kind of object returned. */
-      object: v.literal("kanji"),
-    }),
-    v.object({
-      /** Data for the returned radical. */
-      data: RadicalData,
-      /** The kind of object returned. */
-      object: v.literal("radical"),
-    }),
-    v.object({
-      /** Data for the returned vocabulary. */
-      data: VocabularyData,
-      /** The kind of object returned. */
-      object: v.literal("vocabulary"),
-    }),
-  ]),
-]);
+export const Subject = v.variant("object", [KanaVocabulary, Kanji, Radical, Vocabulary]);
 
 /**
  * A type guard that checks if the given value matches the type predicate.

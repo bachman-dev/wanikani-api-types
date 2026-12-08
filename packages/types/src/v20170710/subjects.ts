@@ -98,41 +98,55 @@ export interface SubjectBaseData {
 }
 
 /**
+ * A PNG image representing a radical subject.
+ *
+ * @see {@link https://docs.api.wanikani.com/20170710/#subjects}
+ */
+export interface RadicalCharacterImagePng {
+  /** The content type of the image. */
+  content_type: "image/png";
+
+  /** Details about the image. Each `content_type` returns a uniquely structured object. */
+  metadata: {
+    /** Color of the asset in hexadecimal */
+    color: string;
+
+    /** Dimension of the asset in pixels */
+    dimensions: string;
+
+    /** A name descriptor */
+    style_name: string;
+  };
+
+  /** The location of the image. */
+  url: string;
+}
+
+/**
+ * An SVG image representing a radical subject.
+ *
+ * @see {@link https://docs.api.wanikani.com/20170710/#subjects}
+ */
+export interface RadicalCharacterImageSvg {
+  /** The content type of the image. */
+  content_type: "image/svg+xml";
+
+  /** Details about the image. Each `content_type` returns a uniquely structured object. */
+  metadata: {
+    /** The SVG asset contains built-in CSS styling. */
+    inline_styles: boolean;
+  };
+
+  /** The location of the image. */
+  url: string;
+}
+
+/**
  * An image representing a radical subject.
  *
  * @see {@link https://docs.api.wanikani.com/20170710/#subjects}
  */
-export type RadicalCharacterImage = {
-  /** The location of the image. */
-  url: string;
-} & (
-  | {
-      /** The content type of the image. */
-      content_type: "image/png";
-
-      /** Details about the image. Each `content_type` returns a uniquely structured object. */
-      metadata: {
-        /** Color of the asset in hexadecimal */
-        color: string;
-
-        /** Dimension of the asset in pixels */
-        dimensions: string;
-
-        /** A name descriptor */
-        style_name: string;
-      };
-    }
-  | {
-      /** The content type of the image. */
-      content_type: "image/svg+xml";
-
-      /** Details about the image. Each `content_type` returns a uniquely structured object. */
-      metadata: {
-        /** The SVG asset contains built-in CSS styling. */
-        inline_styles: boolean;
-      };
-    }
-);
+export type RadicalCharacterImage = RadicalCharacterImagePng | RadicalCharacterImageSvg;
 
 /**
  * Data returned only for radical subjects.
@@ -320,6 +334,70 @@ export interface KanaVocabularyData extends SubjectBaseData {
 }
 
 /**
+ * A kana-only vocabulary subject.
+ *
+ * @see {@link https://docs.api.wanikani.com/20170710/#subjects}
+ */
+export interface KanaVocabulary extends BaseResource {
+  /** Data for the returned kana-only vocabulary. */
+  data: KanaVocabularyData;
+
+  /** A unique number identifying the subject. */
+  id: SafeInteger;
+
+  /** The kind of object returned. */
+  object: "kana_vocabulary";
+}
+
+/**
+ * A kanji subject.
+ *
+ * @see {@link https://docs.api.wanikani.com/20170710/#subjects}
+ */
+export interface Kanji extends BaseResource {
+  /** Data for the returned kanji. */
+  data: KanjiData;
+
+  /** A unique number identifying the subject. */
+  id: SafeInteger;
+
+  /** The kind of object returned. */
+  object: "kanji";
+}
+
+/**
+ * A radical subject.
+ *
+ * @see {@link https://docs.api.wanikani.com/20170710/#subjects}
+ */
+export interface Radical extends BaseResource {
+  /** Data for the returned radical. */
+  data: RadicalData;
+
+  /** A unique number identifying the subject. */
+  id: SafeInteger;
+
+  /** The kind of object returned. */
+  object: "radical";
+}
+
+/**
+ * A vocabulary subject.
+ *
+ * @see {@link https://docs.api.wanikani.com/20170710/#subjects}
+ */
+export interface Vocabulary extends BaseResource {
+  /** Data for the returned vocabulary. */
+  data: VocabularyData;
+
+  /** A unique number identifying the subject. */
+  id: SafeInteger;
+
+  /** The kind of object returned. */
+  object: "vocabulary";
+}
+
+/**
  * The exact structure of a subject depends on the subject type. The available subject types are `kana_vocabulary`,
  * `kanji`, `radical`, and `vocabulary`. Note that any attributes called out for the specific subject type behaves
  * differently than the common attribute of the same name.
@@ -328,39 +406,7 @@ export interface KanaVocabularyData extends SubjectBaseData {
  *
  * @see {@link https://docs.api.wanikani.com/20170710/#subjects}
  */
-export type Subject = BaseResource & {
-  /** A unique number identifying the subject. */
-  id: SafeInteger;
-} & (
-    | {
-        /** Data for the returned kana-only vocabulary. */
-        data: KanaVocabularyData;
-
-        /** The kind of object returned. */
-        object: "kana_vocabulary";
-      }
-    | {
-        /** Data for the returned kanji. */
-        data: KanjiData;
-
-        /** The kind of object returned. */
-        object: "kanji";
-      }
-    | {
-        /** Data for the returned radical. */
-        data: RadicalData;
-
-        /** The kind of object returned. */
-        object: "radical";
-      }
-    | {
-        /** Data for the returned vocabulary. */
-        data: VocabularyData;
-
-        /** The kind of object returned. */
-        object: "vocabulary";
-      }
-  );
+export type Subject = KanaVocabulary | Kanji | Radical | Vocabulary;
 
 /**
  * A collection of subjects of mixed or unknown types returned from the WaniKani API.

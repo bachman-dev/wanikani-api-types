@@ -135,6 +135,8 @@ JSON Schema describes JSON, so these specification extensions describe what it c
 
 A component that's only a `$ref` (besides docs) is an alias, generated as another name for the referenced component.
 
+Prefer making each option of a discriminated union its own component, referenced with `$ref`, and listing them in the discriminator's `mapping` (e.g. `Subject` is `Radical`, `Kanji`, `Vocabulary` or `KanaVocabulary`); other OpenAPI tools, like code generators, only tell options apart when they're named components.
+
 ## The CLI
 
 ```sh

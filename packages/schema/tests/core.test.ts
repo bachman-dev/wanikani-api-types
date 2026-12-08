@@ -73,6 +73,16 @@ function testDocument(schemas: Record<string, SchemaObject>, messages: Record<st
 const SAFE_INTEGER: SchemaObject = { type: "integer", minimum: 0 };
 
 /**
+ * Creates an option of a union discriminated by its `kind` property.
+ *
+ * @param kind The option's `kind`
+ * @returns The option's schema
+ */
+function discriminatedOption(kind: string): SchemaObject {
+  return { type: "object", required: ["kind"], properties: { kind: { type: "string", const: kind } } };
+}
+
+/**
  * Lists the problems of a test document built from a single module of schemas.
  *
  * @param schemas The schema components
@@ -381,6 +391,35 @@ describe("validateDocument", () => {
         },
       }),
     ).toStrictEqual(['A option 1 needs a required "kind" property with a const value']);
+  });
+  it("finds the discriminator of options that are references, and checks their mapping", () => {
+    expect(
+      problemsOf({
+        B: discriminatedOption("b"),
+        C: discriminatedOption("c"),
+        Same: discriminatedOption("b"),
+        Valid: {
+          oneOf: [{ $ref: "#/components/schemas/B" }, { $ref: "#/components/schemas/C" }],
+          discriminator: {
+            propertyName: "kind",
+            mapping: { b: "#/components/schemas/B", c: "#/components/schemas/C" },
+          },
+        },
+        Invalid: {
+          oneOf: [{ $ref: "#/components/schemas/B" }, { $ref: "#/components/schemas/Same" }, discriminatedOption("d")],
+          discriminator: {
+            propertyName: "kind",
+            mapping: { b: "#/components/schemas/C", e: "#/components/schemas/C" },
+          },
+        },
+      }),
+    ).toStrictEqual([
+      'Invalid has options with the same "kind" value',
+      'Invalid needs a discriminator mapping of "b" to #/components/schemas/B',
+      'Invalid needs a discriminator mapping of "b" to #/components/schemas/Same',
+      "Invalid has a discriminator mapping, so option 2 needs to be a $ref",
+      'Invalid has a discriminator mapping of "e", which none of its options have',
+    ]);
   });
   it("reports tuples whose items can be missing, or are only partly labelled", () => {
     expect(
