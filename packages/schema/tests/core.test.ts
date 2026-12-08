@@ -16,14 +16,17 @@ import {
   buildDocument,
   createModuleScope,
   createRevision,
+  defineGenerator,
   defineModule,
   defineRevision,
   findCycle,
   generatePackageFiles,
   hasDeprecatedProperties,
   indexComponents,
+  isObjectComponent,
   joinBlocks,
   numberChecks,
+  numberComponent,
   objectProperties,
   referencesOf,
   renderImport,
@@ -120,6 +123,20 @@ function isDocument(value: unknown): value is OpenApiDocument {
 }
 
 /**
+ * Treats a value as an OpenAPI document, e.g. one with keywords its types don't allow, as it could be read from JSON.
+ *
+ * @param value A value
+ * @returns The document
+ * @throws {TypeError} If the value isn't a document
+ */
+function asDocument(value: unknown): OpenApiDocument {
+  if (!isDocument(value)) {
+    throw new TypeError("Expected a document");
+  }
+  return value;
+}
+
+/**
  * Copies a document through JSON, as it would be read from the CLI's output.
  *
  * @param document The document
@@ -145,6 +162,15 @@ function operationIdsOf(document: OpenApiDocument): string[] {
   return Object.values(document.paths ?? {}).flatMap((item) =>
     HTTP_METHODS.flatMap((method) => item[method]?.operationId ?? []),
   );
+}
+
+/**
+ * Renders an empty file, as a test generator.
+ *
+ * @returns An empty string
+ */
+function renderNothing(): string {
+  return "";
 }
 
 describe("renderJsDoc", () => {
@@ -201,6 +227,27 @@ describe("shapeOf", () => {
   const components = indexComponents(document);
   const shape = (schema: SchemaObject): ReturnType<typeof shapeOf> => shapeOf(schema, components);
 
+  it("tells objects extending non-objects, and nullable unions, apart", () => {
+    const string = testDocument({ Text: { type: "string" } });
+    const textComponents = indexComponents(string);
+    expect(
+      shapeOf({ allOf: [{ $ref: "#/components/schemas/Text" }, { type: "object" }] }, textComponents),
+    ).toMatchObject({ kind: "allOf" });
+    expect(shape({ allOf: [{ type: "object", properties: { a: { type: "string" } } }] })).toMatchObject({
+      kind: "allOf",
+    });
+    expect(shape({ oneOf: [{ type: "string" }, { type: "integer" }, { type: "null" }] })).toStrictEqual({
+      kind: "nullable",
+      schema: { oneOf: [{ type: "string" }, { type: "integer" }] },
+    });
+  });
+  it("only treats existing objects as object components, and numbers as number components", () => {
+    expect(isObjectComponent("Missing", components)).toBe(false);
+    expect(isObjectComponent("Base", components)).toBe(true);
+    expect(() => numberComponent("Base", components)).toThrow("Base isn't a number, so it can't be extended by one");
+    expect(objectProperties("SafeInteger", components)).toStrictEqual([]);
+    expect(() => schemaComponent("Missing", components)).toThrow("There's no schema component named Missing");
+  });
   it("follows aliases of references", () => {
     expect(shape({ $ref: "#/components/schemas/Alias" })).toMatchObject({ kind: "$ref", name: "SafeInteger" });
   });
@@ -263,6 +310,18 @@ describe("numberChecks", () => {
     expect(numberChecks(extended, components)).toStrictEqual({ integer: false });
     const raised = numberShapeOf({ $ref: "#/components/schemas/SafeInteger", minimum: 1 }, components);
     expect(numberChecks(raised, components)).toStrictEqual({ integer: false, minimum: { value: 1 } });
+  });
+  it("only adds a maximum lower than the inherited one", () => {
+    const components = indexComponents(
+      testDocument({
+        SafeInteger: SAFE_INTEGER,
+        Level: { $ref: "#/components/schemas/SafeInteger", minimum: 1, maximum: 60 },
+      }),
+    );
+    const lowered = numberShapeOf({ $ref: "#/components/schemas/Level", maximum: 30 }, components);
+    expect(numberChecks(lowered, components)).toStrictEqual({ integer: false, maximum: { value: 30 } });
+    const same = numberShapeOf({ $ref: "#/components/schemas/Level", maximum: 60 }, components);
+    expect(numberChecks(same, components)).toStrictEqual({ integer: false });
   });
 });
 
@@ -330,6 +389,100 @@ describe("validateDocument", () => {
   it("reports references that don't exist", () => {
     expect(problemsOf({ A: { $ref: "#/components/schemas/Missing" } })).toStrictEqual([
       "A references #/components/schemas/Missing, which doesn't exist",
+    ]);
+  });
+  it("reports unions and intersections with too few options, and repeated required properties", () => {
+    expect(
+      problemsOf({
+        Union: { oneOf: [{ type: "string" }] },
+        Intersection: { allOf: [{ type: "object", properties: { a: { type: "string" } } }] },
+        Repeated: { type: "object", required: ["a", "a"], properties: { a: { type: "string" } } },
+      }),
+    ).toStrictEqual([
+      "Union needs at least two options",
+      "Intersection needs at least two schemas, unless it's an object extending another",
+      "Repeated lists a required property more than once",
+    ]);
+  });
+  it("reports partials and bounds that name the wrong kind of component", () => {
+    const { document } = buildDocument(
+      testRevision({
+        test: defineModule({
+          components: {
+            "x-constants": { NAME: { const: "a" } },
+            schemas: {
+              Text: { type: "string" },
+              MissingPartial: { "x-partial-of": "#/components/schemas/Missing" },
+              TextPartial: { "x-partial-of": "#/components/schemas/Text" },
+              Named: { type: "integer", "x-minimum-ref": "#/components/x-constants/NAME" },
+              Extended: { $ref: "#/components/schemas/Text", minimum: 1 },
+            },
+          },
+        }),
+      }),
+    );
+    expect(validateDocument(document)).toStrictEqual([
+      "MissingPartial references #/components/schemas/Missing, which doesn't exist",
+      "TextPartial is a partial of #/components/schemas/Text, which isn't an object",
+      "Named has a x-minimum-ref naming a constant that isn't a number",
+      "Extended has number keywords next to $ref, but Text isn't a number",
+    ]);
+  });
+  it("reports keywords used with the wrong type", () => {
+    expect(
+      validateDocument(
+        asDocument({
+          openapi: "3.1.1",
+          info: { title: "Test", version: "20000101" },
+          components: {
+            schemas: {
+              Not: { "x-module": "test", not: { type: "string" } },
+              Enum: { "x-module": "test", enum: ["a"] },
+              Date: { "x-module": "test", type: "string", "x-js-type": "Date" },
+            },
+          },
+        }),
+      ),
+    ).toStrictEqual([
+      "Not has a not other than {}, which isn't supported",
+      'Enum has an enum, which needs a type of "string"',
+      'Date has an x-js-type of Date, which needs a type of "string" and a format of "date-time"',
+    ]);
+  });
+  it("reports components that are misnamed, outside a module, or have unsupported keywords", () => {
+    expect(
+      validateDocument(
+        asDocument({
+          openapi: "3.1.1",
+          info: { title: "Test", version: "20000101" },
+          components: {
+            "x-constants": {
+              Same: { const: 1, "x-module": "test" },
+              "bad name": { const: 1, "x-module": "test" },
+              Orphan: { const: 1 },
+              Extra: { const: 1, minimum: 0, "x-module": "test" },
+              Flag: { const: true, "x-module": "test" },
+            },
+            schemas: {
+              Same: { type: "string", "x-module": "test" },
+              "bad-name": { type: "string", "x-module": "test" },
+              Lonely: { type: "string" },
+              Hidden: { type: "string", "x-inline": true, "x-type-guard": true, "x-module": "test" },
+              Alias: { $ref: "#/components/schemas/Same", "x-type-guard": true, "x-module": "test" },
+            },
+          },
+        }),
+      ),
+    ).toStrictEqual([
+      "Same is defined more than once",
+      "bad name isn't a valid name for a constant",
+      "Orphan isn't part of a module",
+      "Extra has minimum, which isn't supported for a constant",
+      "Flag needs a const value that's a number or string",
+      "bad-name isn't a valid name for a schema",
+      "Lonely isn't part of a module",
+      "Hidden has x-type-guard, but isn't exported since it has x-inline",
+      "Alias has x-type-guard, but is an alias",
     ]);
   });
   it("reports a constant typed with a schema that doesn't exist", () => {
@@ -465,6 +618,7 @@ describe("paths", () => {
   const things = defineModule({
     components: {
       schemas: {
+        Name: { type: "string" },
         Thing: { type: "object", properties: { name: { type: "string" } } },
         ThingParameters: {
           type: "object",
@@ -543,6 +697,7 @@ describe("paths", () => {
   });
   it("reports paths defined more than once", () => {
     expect(buildDocument({ ...definition, "x-modules": { things, again: things } }).problems).toStrictEqual([
+      "Name is defined more than once",
       "Thing is defined more than once",
       "ThingParameters is defined more than once",
       "The path /things is defined more than once",
@@ -607,6 +762,7 @@ describe("paths", () => {
           },
         },
         "/c": { get: { operationId: "getC", "x-query": "#/components/schemas/ThingParameters", responses: success } },
+        "/d": { get: { operationId: "getD", "x-query": "#/components/schemas/Name", responses: success } },
       }),
     ).toStrictEqual([
       'paths["/a"].get.parameters[0] references #/components/parameters/Missing, which doesn\'t exist',
@@ -616,6 +772,24 @@ describe("paths", () => {
       'paths["/a"].get.responses["404"] references #/components/responses/Missing, which doesn\'t exist',
       'paths["/b"].post references #/components/schemas/Missing, which doesn\'t exist',
       'paths["/b"].post.requestBody.content["application/json"].schema has minimum, which isn\'t supported for a schema with a shape of string',
+      'paths["/d"].get has an x-query of #/components/schemas/Name, which isn\'t an object',
+    ]);
+  });
+  it("reports paths that are malformed or outside a module, and repeated tags", () => {
+    expect(
+      validateDocument(
+        asDocument({
+          openapi: "3.1.1",
+          info: { title: "Test", version: "20000101" },
+          tags: [{ name: "Things" }, { name: "Things" }],
+          paths: { things: { get: { operationId: "getThings", responses: { 200: { description: "OK." } } } } },
+          components: {},
+        }),
+      ),
+    ).toStrictEqual([
+      "The document lists a tag more than once",
+      'paths["things"] needs to start with /',
+      'paths["things"] isn\'t part of a module',
     ]);
   });
 });
@@ -720,6 +894,13 @@ describe("walkSchema", () => {
       "properties.a.items.anyOf[0]",
       "properties.a.items.anyOf[1]",
     ]);
+  });
+});
+
+describe("defineGenerator", () => {
+  it("returns the generator as given", () => {
+    const generator = { name: "test", module: renderNothing, revisionIndex: renderNothing, rootIndex: renderNothing };
+    expect(defineGenerator(generator)).toBe(generator);
   });
 });
 

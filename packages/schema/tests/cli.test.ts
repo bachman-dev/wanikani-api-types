@@ -165,6 +165,38 @@ describe("generate", () => {
       await fs.rm(directory, { recursive: true });
     }
   });
+  it("generates into the current directory, removing stale generated files", async () => {
+    expect.hasAssertions();
+    const directory = await temporaryDirectory();
+    try {
+      await fs.writeFile(
+        path.join(directory, "generator.mjs"),
+        "export default { name: 'test', module: () => '', revisionIndex: () => '', rootIndex: () => '' };\n",
+      );
+      await fs.mkdir(path.join(directory, "src", "v20170710"), { recursive: true });
+      await fs.writeFile(path.join(directory, "src", "v20170710", "stale.ts"), `${GENERATED_HEADER}\n`);
+      await expect(run(["generate", "--generator", "./generator.mjs"], directory)).resolves.toStrictEqual({
+        code: 0,
+        stdout: `Generated 14 files with the test generator, removed ${path.join("src", "v20170710", "stale.ts")}\n`,
+        stderr: "",
+      });
+    } finally {
+      await fs.rm(directory, { recursive: true });
+    }
+  });
+  it("throws errors that aren't caused by how it was called", async () => {
+    expect.hasAssertions();
+    const directory = await temporaryDirectory();
+    try {
+      await fs.writeFile(
+        path.join(directory, "generator.mjs"),
+        "export default { name: 'broken', module: () => { throw new Error('Broken generator'); }, revisionIndex: () => '', rootIndex: () => '' };\n",
+      );
+      await expect(run(["generate", "--generator", "./generator.mjs"], directory)).rejects.toThrow("Broken generator");
+    } finally {
+      await fs.rm(directory, { recursive: true });
+    }
+  });
   it("fails without a generator, or with a module that isn't one", async () => {
     expect.hasAssertions();
     const directory = await temporaryDirectory();
@@ -177,6 +209,18 @@ describe("generate", () => {
       await expect(runFailing(["generate", "-g", "./not-a-generator.mjs"], directory)).resolves.toContain(
         "doesn't have a generator as its default export",
       );
+      await fs.writeFile(path.join(directory, "no-default.mjs"), "export const name = 'nope';\n");
+      await fs.writeFile(path.join(directory, "null-default.mjs"), "export default null;\n");
+      await fs.writeFile(
+        path.join(directory, "bad-format.mjs"),
+        "export default { name: 'bad', module: () => '', revisionIndex: () => '', rootIndex: () => '', format: 1 };\n",
+      );
+      const results = await Promise.all(
+        ["./no-default.mjs", "./null-default.mjs", "./bad-format.mjs"].map(
+          async (module) => await runFailing(["generate", "-g", module], directory),
+        ),
+      );
+      expect(results.every((stderr) => stderr.includes("doesn't have a generator as its default export"))).toBe(true);
     } finally {
       await fs.rm(directory, { recursive: true });
     }
