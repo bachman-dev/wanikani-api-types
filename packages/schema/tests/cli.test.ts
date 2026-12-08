@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { describe, expect, it, vi } from "vitest";
 
+import packageJson from "../package.json" with { type: "json" };
 import { type CliHost, runCli } from "../src/cli.js";
 import { GENERATED_HEADER } from "../src/core/index.js";
 
@@ -76,7 +77,11 @@ describe("help and version", () => {
   });
   it("prints the version", async () => {
     expect.hasAssertions();
-    await expect(run(["--version"])).resolves.toStrictEqual({ code: 0, stdout: "0.0.0\n", stderr: "" });
+    await expect(run(["--version"])).resolves.toStrictEqual({
+      code: 0,
+      stdout: `${packageJson.version}\n`,
+      stderr: "",
+    });
   });
   it("fails for unknown commands and options", async () => {
     expect.hasAssertions();
