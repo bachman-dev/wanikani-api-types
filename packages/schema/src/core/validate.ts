@@ -201,6 +201,11 @@ function checkSchema(schema: SchemaObject, path: string, topLevel: boolean, cont
       if (schema.allOf === undefined) {
         checkObject(schema, path, context);
       }
+      for (const parent of shape.extends) {
+        if (context.components.schemas.get(parent)?.["x-inline"] === true) {
+          problems.push(`${path} extends ${parent}, which can't be extended since it has x-inline`);
+        }
+      }
       break;
     case "anyOf":
     case "oneOf":

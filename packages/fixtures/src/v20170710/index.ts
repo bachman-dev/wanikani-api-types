@@ -238,7 +238,7 @@ export default function createFixtures<TDatableString extends string>(
     },
   };
 
-  const emptyStudyMaterialUpdatePayload: { meaning_note?: never } = {};
+  const emptyStudyMaterialUpdatePayload: { study_material: { meaning_note?: never } } = { study_material: {} };
 
   // Subjects
 
@@ -923,18 +923,27 @@ export default function createFixtures<TDatableString extends string>(
     },
     emptyStudyMaterialUpdatePayload,
     fullStudyMaterialUpdatePayload: {
-      meaning_note: "Meaning note",
-      reading_note: "Reading Note",
-      meaning_synonyms: ["one", "two"],
+      study_material: {
+        meaning_note: "Meaning note",
+        reading_note: "Reading Note",
+        meaning_synonyms: ["one", "two"],
+      },
     },
     minimalStudyMaterialCreatePayload: {
-      subject_id: 1,
+      study_material: {
+        subject_id: 1,
+      },
     },
     fullStudyMaterialCreatePayload: {
+      study_material: {
+        subject_id: 1,
+        meaning_note: "Meaning note",
+        reading_note: "Reading Note",
+        meaning_synonyms: ["one", "two"],
+      },
+    },
+    unwrappedStudyMaterialCreatePayload: {
       subject_id: 1,
-      meaning_note: "Meaning note",
-      reading_note: "Reading Note",
-      meaning_synonyms: ["one", "two"],
     },
 
     // Subjects

@@ -87,7 +87,8 @@ export const components = {
       content: { "application/json": { schema: { $ref: "#/components/schemas/ApiError" } } },
     },
     UnprocessableEntity: {
-      description: "The request body is invalid; the error message describes what's wrong.",
+      description:
+        "The request body is invalid, e.g. a property is missing; the error message describes what's wrong, e.g. `param is missing or the value is empty or invalid: study_material`.",
       content: { "application/json": { schema: { $ref: "#/components/schemas/ApiError" } } },
     },
     TooManyRequests: {

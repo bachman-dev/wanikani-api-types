@@ -77,18 +77,38 @@ export interface StudyMaterialParameters extends CollectionParameters {
 }
 
 /**
+ * The properties of a study material that can be set when updating it.
+ *
+ * @see {@link https://docs.api.wanikani.com/20170710/#update-a-study-material}
+ */
+export type StudyMaterialUpdateData = Partial<StudyMaterialBaseData>;
+
+/**
+ * The properties of a study material that can be set when creating it.
+ *
+ * @see {@link https://docs.api.wanikani.com/20170710/#create-a-study-material}
+ */
+export interface StudyMaterialCreateData extends StudyMaterialUpdateData {
+  /** Unique identifier of the associated subject. */
+  subject_id: SafeInteger;
+}
+
+/**
  * The payload sent to the WaniKani API when updating study materials.
  *
  * @see {@link https://docs.api.wanikani.com/20170710/#update-a-study-material}
  */
-export type StudyMaterialUpdatePayload = Partial<StudyMaterialBaseData>;
+export interface StudyMaterialUpdatePayload {
+  /** The study material properties to update. */
+  study_material: StudyMaterialUpdateData;
+}
 
 /**
  * The payload sent to the WaniKani API when creating new study materials.
  *
  * @see {@link https://docs.api.wanikani.com/20170710/#create-a-study-material}
  */
-export interface StudyMaterialCreatePayload extends StudyMaterialUpdatePayload {
-  /** Unique identifier of the associated subject. */
-  subject_id: SafeInteger;
+export interface StudyMaterialCreatePayload {
+  /** The properties of the study material to create. */
+  study_material: StudyMaterialCreateData;
 }

@@ -132,17 +132,17 @@ export default defineModule({
           },
         ],
       },
-      StudyMaterialUpdatePayload: {
-        description: "The payload sent to the WaniKani API when updating study materials.",
+      StudyMaterialUpdateData: {
+        description: "The properties of a study material that can be set when updating it.",
         externalDocs: { url: "https://docs.api.wanikani.com/20170710/#update-a-study-material" },
         type: "object",
         "x-partial-of": "#/components/schemas/StudyMaterialBaseData",
       },
-      StudyMaterialCreatePayload: {
-        description: "The payload sent to the WaniKani API when creating new study materials.",
+      StudyMaterialCreateData: {
+        description: "The properties of a study material that can be set when creating it.",
         externalDocs: { url: "https://docs.api.wanikani.com/20170710/#create-a-study-material" },
         allOf: [
-          { $ref: "#/components/schemas/StudyMaterialUpdatePayload" },
+          { $ref: "#/components/schemas/StudyMaterialUpdateData" },
           {
             type: "object",
             required: ["subject_id"],
@@ -154,6 +154,30 @@ export default defineModule({
             },
           },
         ],
+      },
+      StudyMaterialUpdatePayload: {
+        description: "The payload sent to the WaniKani API when updating study materials.",
+        externalDocs: { url: "https://docs.api.wanikani.com/20170710/#update-a-study-material" },
+        type: "object",
+        required: ["study_material"],
+        properties: {
+          study_material: {
+            description: "The study material properties to update.",
+            $ref: "#/components/schemas/StudyMaterialUpdateData",
+          },
+        },
+      },
+      StudyMaterialCreatePayload: {
+        description: "The payload sent to the WaniKani API when creating new study materials.",
+        externalDocs: { url: "https://docs.api.wanikani.com/20170710/#create-a-study-material" },
+        type: "object",
+        required: ["study_material"],
+        properties: {
+          study_material: {
+            description: "The properties of the study material to create.",
+            $ref: "#/components/schemas/StudyMaterialCreateData",
+          },
+        },
       },
     },
   },

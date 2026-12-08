@@ -49,4 +49,8 @@ describe("StudyMaterialCreatePayload", () => {
   testFor("Payload with all properties", ({ fullStudyMaterialCreatePayload }) => {
     assertType<WaniKani.StudyMaterialCreatePayload>(fullStudyMaterialCreatePayload);
   });
+  testFor("Payload without the study_material wrapper", ({ unwrappedStudyMaterialCreatePayload }) => {
+    // @ts-expect-error -- The properties need to be wrapped in study_material
+    assertType<WaniKani.StudyMaterialCreatePayload>(unwrappedStudyMaterialCreatePayload);
+  });
 });

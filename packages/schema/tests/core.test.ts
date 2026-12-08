@@ -359,6 +359,16 @@ describe("validateDocument", () => {
       "A.properties.b has x-brand, which is only allowed for a component's top-level schema",
     ]);
   });
+  it("reports objects extending an inline component", () => {
+    expect(
+      problemsOf({
+        Inline: { "x-inline": true, type: "object", properties: { a: { type: "string" } } },
+        Extended: {
+          allOf: [{ $ref: "#/components/schemas/Inline" }, { type: "object", properties: { b: { type: "string" } } }],
+        },
+      }),
+    ).toStrictEqual(["Extended extends Inline, which can't be extended since it has x-inline"]);
+  });
   it("reports discriminated options without a const property", () => {
     expect(
       problemsOf({
@@ -614,7 +624,7 @@ describe("the latest revision", () => {
   });
   it("lists properties of objects, including inherited ones", () => {
     expect(
-      objectProperties("StudyMaterialCreatePayload", revision.components).map((property) => property.key),
+      objectProperties("StudyMaterialCreateData", revision.components).map((property) => property.key),
     ).toStrictEqual(["meaning_note", "meaning_synonyms", "reading_note", "subject_id"]);
   });
   it("follows inline components when listing references", () => {
