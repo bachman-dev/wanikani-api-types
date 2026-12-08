@@ -2,7 +2,7 @@
   "name": "@bachman-dev/wanikani-api-schema",
   "version": "0.0.0",
   "private": true,
-  "description": "The WaniKani API as OpenAPI 3.2 documents, and the CLI that generates types and runtime schema from them",
+  "description": "The WaniKani API as OpenAPI 3.1 documents, and the CLI that generates types and runtime schema from them",
   "homepage": "https://wanikani-api-types.bachman.dev",
   "license": "MIT",
   "author": "Collin Bachman <collin.r68zdn9d@bachman.dev>",

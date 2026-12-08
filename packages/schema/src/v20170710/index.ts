@@ -14,7 +14,7 @@ import voiceActors from "./voice-actors.js";
 
 /** The schema of the v20170710 WaniKani API revision. */
 export default defineRevision({
-  openapi: "3.2.0",
+  openapi: "3.1.1",
   info: {
     title: "WaniKani API",
     version: "20170710",

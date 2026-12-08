@@ -99,7 +99,7 @@ describe("openapi", () => {
     const result = await run(["openapi"]);
     expect(result.code).toBe(0);
     const document: unknown = JSON.parse(result.stdout);
-    expect(document).toMatchObject({ openapi: "3.2.0", info: { version: "20170710" } });
+    expect(document).toMatchObject({ openapi: "3.1.1", info: { version: "20170710" } });
     expect(result.stdout).toContain('\n  "info"');
   });
   it("prints a given revision, with the given indentation", async () => {
@@ -116,7 +116,7 @@ describe("openapi", () => {
       expect(result.code).toBe(0);
       expect(result.stderr).toContain("Wrote the OpenAPI document of revision 20170710");
       const written: unknown = JSON.parse(await fs.readFile(path.join(directory, "nested", "openapi.json"), "utf8"));
-      expect(written).toMatchObject({ openapi: "3.2.0" });
+      expect(written).toMatchObject({ openapi: "3.1.1" });
     } finally {
       await fs.rm(directory, { recursive: true });
     }

@@ -1,6 +1,6 @@
 # @bachman-dev/wanikani-api-schema
 
-The internal, single source of truth for the WaniKani API schema, written as [OpenAPI 3.2](https://spec.openapis.org/oas/v3.2.0.html) documents in TypeScript. The type definitions in `@bachman-dev/wanikani-api-types` and the runtime schema in `@bachman-dev/wanikani-api-valibot` and `@bachman-dev/wanikani-api-zod` are generated from it by the `wanikani-api-schema` CLI; their `src/` files (other than `lang/` folders) shouldn't be edited by hand.
+The internal, single source of truth for the WaniKani API schema, written as [OpenAPI 3.1](https://spec.openapis.org/oas/v3.1.1.html) documents in TypeScript. The type definitions in `@bachman-dev/wanikani-api-types` and the runtime schema in `@bachman-dev/wanikani-api-valibot` and `@bachman-dev/wanikani-api-zod` are generated from it by the `wanikani-api-schema` CLI; their `src/` files (other than `lang/` folders) shouldn't be edited by hand.
 
 ## Layout
 
@@ -60,7 +60,7 @@ export default defineModule({
 
 ### Supported Keywords
 
-Schemas use the JSON Schema 2020-12 dialect of OpenAPI 3.2, limited to the keywords below. In the generated code, a definition is a component; a property is optional unless it's listed in `required`.
+Schemas use the JSON Schema 2020-12 dialect of OpenAPI 3.1, limited to the keywords below. In the generated code, a definition is a component; a property is optional unless it's listed in `required`.
 
 | Keywords                                                           | Generated as                                                                                       | TypeScript                 | Valibot                           | Zod (Mini)                         |
 | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- | -------------------------- | --------------------------------- | ---------------------------------- |

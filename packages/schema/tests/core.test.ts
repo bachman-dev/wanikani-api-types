@@ -50,7 +50,7 @@ function testRevision(
   messages: Record<string, string> = {},
 ): RevisionDefinition {
   return {
-    openapi: "3.2.0",
+    openapi: "3.1.1",
     info: { title: "Test", version: "20000101" },
     components: { "x-messages": messages },
     "x-modules": modules,

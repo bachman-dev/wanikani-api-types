@@ -17,7 +17,7 @@ const MAX_INDENT = 10;
 const HELP = `Usage: ${NAME} <command> [options]
 
 Commands:
-  openapi     Print a revision's OpenAPI 3.2 document as JSON
+  openapi     Print a revision's OpenAPI 3.1 document as JSON
   generate    Generate a package's source files from every revision, using a generator
   revisions   List the supported revisions, oldest first
 

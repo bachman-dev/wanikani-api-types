@@ -1,6 +1,6 @@
 // oxlint-disable oxc/no-barrel-file -- This is the entrypoint for building schema and generators
 /**
- * The building blocks for describing the WaniKani API as OpenAPI 3.2 documents, and helpers for writing generators that
+ * The building blocks for describing the WaniKani API as OpenAPI 3.1 documents, and helpers for writing generators that
  * turn them into type definitions or runtime schema.
  */
 

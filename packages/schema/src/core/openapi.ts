@@ -1,5 +1,5 @@
 /*
-The subset of the OpenAPI 3.2 specification (and its JSON Schema 2020-12 dialect) used to describe the WaniKani API,
+The subset of the OpenAPI 3.1 specification (and its JSON Schema 2020-12 dialect) used to describe the WaniKani API,
 along with the specification extensions (`x-` keys) that carry what JSON Schema can't express, such as branded strings or
 custom error messages. See the package README for how each keyword is generated.
 
@@ -222,9 +222,9 @@ export interface Components extends ModuleComponents {
   readonly "x-messages"?: Readonly<Record<string, string>>;
 }
 
-/** An OpenAPI 3.2 document describing a revision of the WaniKani API. */
+/** An OpenAPI 3.1 document describing a revision of the WaniKani API. */
 export interface OpenApiDocument {
-  readonly openapi: "3.2.0";
+  readonly openapi: "3.1.1";
   readonly info: Info;
   readonly externalDocs?: ExternalDocumentation;
   readonly servers?: readonly Server[];

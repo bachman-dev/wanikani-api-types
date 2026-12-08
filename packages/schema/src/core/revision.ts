@@ -134,7 +134,7 @@ export interface Revision {
   /** The folder name of the revision, e.g. `v20170710`. */
   readonly folder: string;
 
-  /** The revision's OpenAPI 3.2 document. */
+  /** The revision's OpenAPI 3.1 document. */
   readonly document: OpenApiDocument;
 
   /** Lookups of the document's components. */
