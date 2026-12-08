@@ -1,36 +1,30 @@
 /*
-Generates the Valibot schema in `src/` from @bachman-dev/wanikani-api-schema. Run with `pnpm generate`.
+Generates the Valibot schema in `src/` from @bachman-dev/wanikani-api-schema. Run with `pnpm generate`, which calls
+`wanikani-api-schema generate --generator ./generator/index.ts`.
 
-Hand-written custom messages live in `src/<revision>/lang/`, exported under the message keys used by the schema.
+Hand-written custom messages live in `src/<revision>/lang/`, exported under the message names used by the schema.
 */
 
-import { fileURLToPath } from "node:url";
-
-import { revisions } from "@bachman-dev/wanikani-api-schema";
 import {
-  type ConstantDefinition,
+  type Bound,
   type Definition,
   type Module,
   type ModuleScope,
-  type NumberBound,
   type Property,
   type Revision,
-  type Schema,
   type SchemaDefinition,
-  type StringSchema,
+  type SchemaObject,
+  type StringShape,
   createModuleScope,
-  generatePackageFiles,
-  hasDeprecatedEntries,
-  indexRevision,
+  defineGenerator,
+  hasDeprecatedProperties,
   joinBlocks,
   numberChecks,
-  objectEntries,
   renderImport,
   renderJsDoc,
   renderKey,
   renderLiteral,
-  resolveAlias,
-  writeGeneratedFiles,
+  shapeOf,
 } from "@bachman-dev/wanikani-api-schema/core";
 import { format } from "oxfmt";
 
@@ -38,7 +32,9 @@ import formatConfig from "../../../oxfmt.config.ts";
 
 /** State for generating one module. */
 interface Context {
-  /** Tracks definitions used from other modules. */
+  readonly revision: Revision;
+
+  /** Tracks components used from other modules. */
   readonly scope: ModuleScope;
 
   /** Constants used by the module, imported from the types package. */
@@ -60,32 +56,29 @@ function renderMessage(message: string | undefined, context: Context): string {
   return `, m.${message}`;
 }
 
-function renderBound(bound: NumberBound, context: Context): string {
-  if (typeof bound === "number") {
-    return String(bound);
+function renderBound(bound: Bound, context: Context): string {
+  if (bound.constant === undefined) {
+    return String(bound.value);
   }
-  context.constants.add(bound.name);
-  return bound.name;
+  context.constants.add(bound.constant);
+  return bound.constant;
 }
 
-function renderEntries(
-  entries: Iterable<[string, Property]>,
-  render: (key: string, property: Property) => string,
-): string {
-  const lines = [...entries].map(([key, property]) => {
-    const docs = renderJsDoc(property.docs);
-    const entry = `${renderKey(key)}: ${render(key, property)},`;
+function renderEntries(entries: Iterable<Property>, render: (property: Property) => string): string {
+  const lines = [...entries].map((property) => {
+    const docs = renderJsDoc(property.schema);
+    const entry = `${renderKey(property.key)}: ${render(property)},`;
     return docs === "" ? entry : `${docs}\n${entry}`;
   });
   return `{\n${lines.join("\n")}\n}`;
 }
 
-function renderString(schema: StringSchema, brand: string | undefined): string {
+function renderString(shape: StringShape, brand: string | undefined): string {
   const actions = ["v.string()"];
-  if (schema.trim === true) {
+  if (shape.trim) {
     actions.push("v.trim()");
   }
-  if (schema.format === "iso-timestamp") {
+  if (shape.format === "date-time") {
     actions.push("v.isoTimestamp()");
   }
   if (brand !== undefined) {
@@ -96,75 +89,79 @@ function renderString(schema: StringSchema, brand: string | undefined): string {
   return actions.length === 1 ? "v.string()" : `v.pipe(${actions.join(",\n")})`;
 }
 
-function renderSchema(schema: Schema, context: Context, brand?: string): string {
-  const render = (inner: Schema): string => renderSchema(inner, context);
+function renderSchema(schema: SchemaObject, context: Context, brand?: string): string {
+  const render = (inner: SchemaObject): string => renderSchema(inner, context);
+  const renderList = (schemas: readonly SchemaObject[]): string =>
+    `[${schemas.map((inner) => render(inner)).join(", ")}]`;
   const renderProperty = (property: Property): string =>
     property.optional ? `v.exactOptional(${render(property.schema)})` : render(property.schema);
 
-  switch (schema.kind) {
-    case "alias":
-    case "definition":
-      return context.scope.use(resolveAlias(schema));
-    case "literal":
-      return `v.literal(${renderLiteral(schema.value)})`;
+  const shape = shapeOf(schema, context.revision.components);
+  switch (shape.kind) {
+    case "$ref":
+      return shape.inline ? render(shape.schema) : context.scope.use(shape.name);
+    case "const":
+      return `v.literal(${renderLiteral(shape.value)})`;
     case "string":
-      return renderString(schema, brand);
+      return renderString(shape, brand);
     case "number": {
-      const checks = numberChecks(schema);
-      const actions = [schema.base === undefined ? "v.number()" : context.scope.use(schema.base)];
+      const checks = numberChecks(shape, context.revision.components);
+      const actions = [shape.base === undefined ? "v.number()" : context.scope.use(shape.base)];
       if (checks.integer) {
         actions.push("v.safeInteger()");
       }
-      if (checks.min !== undefined) {
-        actions.push(`v.minValue(${renderBound(checks.min, context)})`);
+      if (checks.minimum !== undefined) {
+        actions.push(`v.minValue(${renderBound(checks.minimum, context)})`);
       }
-      if (checks.max !== undefined) {
-        actions.push(`v.maxValue(${renderBound(checks.max, context)})`);
+      if (checks.maximum !== undefined) {
+        actions.push(`v.maxValue(${renderBound(checks.maximum, context)})`);
       }
       return actions.length === 1 ? actions.join("") : `v.pipe(${actions.join(",\n")})`;
     }
     case "boolean":
     case "date":
-    case "never":
-      return `v.${schema.kind}()`;
-    case "picklist":
-      return `v.picklist([${schema.options.map((option) => renderLiteral(option)).join(", ")}])`;
+      return `v.${shape.kind}()`;
+    case "not":
+      return "v.never()";
+    case "enum":
+      return `v.picklist([${shape.values.map((value) => renderLiteral(value)).join(", ")}])`;
     case "array":
-      return `v.array(${render(schema.item)})`;
+      return `v.array(${render(shape.items)})`;
     case "tuple": {
-      const items = `[${schema.items.map((item) => render(item.schema)).join(", ")}]`;
+      const items = renderList(shape.prefixItems.map((item) => item.schema));
       const tuple =
-        schema.rest === undefined ? `v.tuple(${items})` : `v.tupleWithRest(${items}, ${render(schema.rest.schema)})`;
-      if (schema.unique === undefined) {
+        shape.items === undefined ? `v.tuple(${items})` : `v.tupleWithRest(${items}, ${render(shape.items.schema)})`;
+      if (shape.unique === undefined) {
         return tuple;
       }
       const unique = "(item, index, array) => array.indexOf(item) === index";
-      return `v.pipe(${tuple}, v.checkItems(${unique}${renderMessage(schema.unique.message, context)}))`;
+      return `v.pipe(${tuple}, v.checkItems(${unique}${renderMessage(shape.unique.message, context)}))`;
     }
     case "nullable":
-      return `v.nullable(${render(schema.wrapped)})`;
+      return `v.nullable(${render(shape.schema)})`;
     case "object": {
-      const entries = renderEntries(Object.entries(schema.entries), (_key, property) => renderProperty(property));
-      if (schema.extends.length === 0) {
+      const entries = renderEntries(shape.properties, renderProperty);
+      if (shape.extends.length === 0) {
         return `v.object(${entries})`;
       }
-      const parents = schema.extends.map((parent) => context.scope.use(parent));
+      const parents = shape.extends.map((parent) => context.scope.use(parent));
       return `v.object(v.entriesFromObjects([${parents.join(", ")}, v.object(${entries})]))`;
     }
     case "partial": {
       // N.b. v.partial() wraps entries with v.optional(), which would allow properties to be explicitly `undefined`
-      const name = context.scope.use(schema.source);
-      const entries = renderEntries(objectEntries(schema.source), (key) => `v.exactOptional(${name}.entries.${key})`);
+      const name = context.scope.use(shape.source);
+      const entries = renderEntries(shape.properties, (property) => `v.exactOptional(${name}.entries.${property.key})`);
       return `v.object(${entries})`;
     }
-    case "union":
-      return `v.union([${schema.options.map((option) => render(option)).join(", ")}]${renderMessage(schema.message, context)})`;
-    case "variant":
-      return `v.variant(${renderLiteral(schema.key)}, [${schema.options.map((option) => render(option)).join(", ")}])`;
-    case "intersect":
-      return `v.intersect([${schema.options.map((option) => render(option)).join(", ")}]${renderMessage(schema.message, context)})`;
+    case "anyOf":
+    case "oneOf":
+      return shape.discriminator === undefined
+        ? `v.union(${renderList(shape.schemas)}${renderMessage(shape.message, context)})`
+        : `v.variant(${renderLiteral(shape.discriminator)}, ${renderList(shape.schemas)}${renderMessage(shape.message, context)})`;
+    case "allOf":
+      return `v.intersect(${renderList(shape.schemas)}${renderMessage(shape.message, context)})`;
     default:
-      throw new Error(`Unsupported schema: ${JSON.stringify(schema satisfies never)}`);
+      throw new Error(`Unsupported shape: ${JSON.stringify(shape satisfies never)}`);
   }
 }
 
@@ -191,9 +188,10 @@ export const ${name} = ${context.scope.use(definition.target)};`;
     case "constant":
       // Constants are re-exported from the types package, see generateModule()
       return "";
-    case "definition": {
+    case "schema": {
       const { name, schema } = definition;
-      const brand = schema.kind === "string" && schema.brand === true ? name : undefined;
+      const shape = shapeOf(schema, context.revision.components);
+      const brand = shape.kind === "string" && shape.brand ? name : undefined;
       const declaration = `${docs}\nexport type ${name} = Types.${name};\nexport const ${name} = ${renderSchema(schema, context, brand)};`;
       return definition.typeGuard ? `${declaration}\n\n${renderTypeGuard(definition)}` : declaration;
     }
@@ -203,17 +201,21 @@ export const ${name} = ${context.scope.use(definition.target)};`;
 }
 
 function generateModule(module: Module, revision: Revision): string {
-  const index = indexRevision(revision);
-  const context: Context = { scope: createModuleScope(module, index), constants: new Set(), usesMessages: false };
+  const context: Context = {
+    revision,
+    scope: createModuleScope(module, revision),
+    constants: new Set(),
+    usesMessages: false,
+  };
 
   const definitions = module.definitions.map((definition) => renderDefinition(definition, context));
   const hasSchema = module.definitions.some((definition) => definition.kind !== "constant");
   const constants = module.definitions
-    .filter((definition): definition is ConstantDefinition => definition.kind === "constant")
+    .filter((definition) => definition.kind === "constant")
     .map((definition) => definition.name);
 
   const directives = [
-    hasDeprecatedEntries(module)
+    hasDeprecatedProperties(module)
       ? "/* oxlint-disable typescript/no-deprecated -- The API still returns deprecated properties, so they're validated */"
       : "",
     module.definitions.some((definition) => definition.kind === "alias")
@@ -252,14 +254,11 @@ function generateRootIndex(revision: Revision): string {
   ]);
 }
 
-const files = generatePackageFiles(revisions, {
+export default defineGenerator({
+  name: "valibot",
   module: generateModule,
   revisionIndex: generateRevisionIndex,
   rootIndex: generateRootIndex,
-});
-
-const { removed, written } = await writeGeneratedFiles(files, {
-  root: fileURLToPath(new URL("..", import.meta.url)),
   format: async (filePath, contents) => {
     const result = await format(filePath, contents, formatConfig);
     if (result.errors.length > 0) {
@@ -268,7 +267,3 @@ const { removed, written } = await writeGeneratedFiles(files, {
     return result.code;
   },
 });
-
-process.stdout.write(
-  `Generated ${written.length} files${removed.length > 0 ? `, removed ${removed.join(", ")}` : ""}\n`,
-);

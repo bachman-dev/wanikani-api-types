@@ -1,36 +1,30 @@
 /*
-Generates the Zod (Mini) schema in `src/` from @bachman-dev/wanikani-api-schema. Run with `pnpm generate`.
+Generates the Zod (Mini) schema in `src/` from @bachman-dev/wanikani-api-schema. Run with `pnpm generate`, which calls
+`wanikani-api-schema generate --generator ./generator/index.ts`.
 
-Hand-written custom messages live in `src/<revision>/lang/`, exported under the message keys used by the schema.
+Hand-written custom messages live in `src/<revision>/lang/`, exported under the message names used by the schema.
 */
 
-import { fileURLToPath } from "node:url";
-
-import { revisions } from "@bachman-dev/wanikani-api-schema";
 import {
-  type ConstantDefinition,
+  type Bound,
   type Definition,
   type Module,
   type ModuleScope,
-  type NumberBound,
   type Property,
   type Revision,
-  type Schema,
   type SchemaDefinition,
-  type StringSchema,
+  type SchemaObject,
+  type StringShape,
   createModuleScope,
-  generatePackageFiles,
-  hasDeprecatedEntries,
-  indexRevision,
+  defineGenerator,
+  hasDeprecatedProperties,
   joinBlocks,
   numberChecks,
-  objectEntries,
   renderImport,
   renderJsDoc,
   renderKey,
   renderLiteral,
-  resolveAlias,
-  writeGeneratedFiles,
+  shapeOf,
 } from "@bachman-dev/wanikani-api-schema/core";
 import { format } from "oxfmt";
 
@@ -38,7 +32,9 @@ import formatConfig from "../../../oxfmt.config.ts";
 
 /** State for generating one module. */
 interface Context {
-  /** Tracks definitions used from other modules. */
+  readonly revision: Revision;
+
+  /** Tracks components used from other modules. */
   readonly scope: ModuleScope;
 
   /** Constants used by the module, imported from the types package. */
@@ -60,33 +56,33 @@ function renderMessage(message: string | undefined, context: Context): string {
   return `, { error: m.${message} }`;
 }
 
-function renderBound(bound: NumberBound, context: Context): string {
-  if (typeof bound === "number") {
-    return String(bound);
+function renderBound(bound: Bound, context: Context): string {
+  if (bound.constant === undefined) {
+    return String(bound.value);
   }
-  context.constants.add(bound.name);
-  return bound.name;
+  context.constants.add(bound.constant);
+  return bound.constant;
 }
 
 function renderEntries(
-  entries: Iterable<[string, Property]>,
-  render: (key: string, property: Property) => string,
+  entries: Iterable<Property>,
+  render: (property: Property) => string,
   spreads: readonly string[] = [],
 ): string {
-  const lines = [...entries].map(([key, property]) => {
-    const docs = renderJsDoc(property.docs);
-    const entry = `${renderKey(key)}: ${render(key, property)},`;
+  const lines = [...entries].map((property) => {
+    const docs = renderJsDoc(property.schema);
+    const entry = `${renderKey(property.key)}: ${render(property)},`;
     return docs === "" ? entry : `${docs}\n${entry}`;
   });
   return `{\n${[...spreads.map((spread) => `...${spread}.shape,`), ...lines].join("\n")}\n}`;
 }
 
-function renderString(schema: StringSchema, brand: string | undefined): string {
-  const string = schema.trim === true ? "z.string().check(z.trim())" : "z.string()";
+function renderString(shape: StringShape, brand: string | undefined): string {
+  const string = shape.trim ? "z.string().check(z.trim())" : "z.string()";
   let rendered = string;
-  if (schema.format === "iso-timestamp") {
+  if (shape.format === "date-time") {
     const timestamp = "z.iso.datetime({ offset: true })";
-    rendered = schema.trim === true ? `z.pipe(${string}, ${timestamp})` : timestamp;
+    rendered = shape.trim ? `z.pipe(${string}, ${timestamp})` : timestamp;
   }
   if (brand === undefined) {
     return rendered;
@@ -94,72 +90,78 @@ function renderString(schema: StringSchema, brand: string | undefined): string {
   return `z.pipe(${rendered},\n// oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- Validated above\nz.transform((value) => value as ${brand}))`;
 }
 
-function renderSchema(schema: Schema, context: Context, brand?: string): string {
-  const render = (inner: Schema): string => renderSchema(inner, context);
+function renderSchema(schema: SchemaObject, context: Context, brand?: string): string {
+  const render = (inner: SchemaObject): string => renderSchema(inner, context);
+  const renderList = (schemas: readonly SchemaObject[]): string =>
+    `[${schemas.map((inner) => render(inner)).join(", ")}]`;
   const renderProperty = (property: Property): string =>
     property.optional ? `z.exactOptional(${render(property.schema)})` : render(property.schema);
 
-  switch (schema.kind) {
-    case "alias":
-    case "definition":
-      return context.scope.use(resolveAlias(schema));
-    case "literal":
-      return `z.literal(${renderLiteral(schema.value)})`;
+  const shape = shapeOf(schema, context.revision.components);
+  switch (shape.kind) {
+    case "$ref":
+      return shape.inline ? render(shape.schema) : context.scope.use(shape.name);
+    case "const":
+      return `z.literal(${renderLiteral(shape.value)})`;
     case "string":
-      return renderString(schema, brand);
+      return renderString(shape, brand);
     case "number": {
-      const checks = numberChecks(schema);
-      const base = schema.base === undefined ? "z.number()" : context.scope.use(schema.base);
+      const checks = numberChecks(shape, context.revision.components);
+      const base = shape.base === undefined ? "z.number()" : context.scope.use(shape.base);
       const rendered: string[] = [];
       if (checks.integer) {
         rendered.push("z.int()");
       }
-      if (checks.min !== undefined) {
-        rendered.push(`z.minimum(${renderBound(checks.min, context)})`);
+      if (checks.minimum !== undefined) {
+        rendered.push(`z.minimum(${renderBound(checks.minimum, context)})`);
       }
-      if (checks.max !== undefined) {
-        rendered.push(`z.maximum(${renderBound(checks.max, context)})`);
+      if (checks.maximum !== undefined) {
+        rendered.push(`z.maximum(${renderBound(checks.maximum, context)})`);
       }
       return rendered.length === 0 ? base : `${base}.check(${rendered.join(", ")})`;
     }
     case "boolean":
     case "date":
-    case "never":
-      return `z.${schema.kind}()`;
-    case "picklist":
-      return `z.enum([${schema.options.map((option) => renderLiteral(option)).join(", ")}])`;
+      return `z.${shape.kind}()`;
+    case "not":
+      return "z.never()";
+    case "enum":
+      return `z.enum([${shape.values.map((value) => renderLiteral(value)).join(", ")}])`;
     case "array":
-      return `z.array(${render(schema.item)})`;
+      return `z.array(${render(shape.items)})`;
     case "tuple": {
-      const items = `[${schema.items.map((item) => render(item.schema)).join(", ")}]`;
+      const items = renderList(shape.prefixItems.map((item) => item.schema));
       const tuple =
-        schema.rest === undefined ? `z.tuple(${items})` : `z.tuple(${items}, ${render(schema.rest.schema)})`;
-      if (schema.unique === undefined) {
+        shape.items === undefined ? `z.tuple(${items})` : `z.tuple(${items}, ${render(shape.items.schema)})`;
+      if (shape.unique === undefined) {
         return tuple;
       }
-      const message = renderMessage(schema.unique.message, context);
+      const message = renderMessage(shape.unique.message, context);
       return `${tuple}.check(z.refine((items) => new Set(items).size === items.length${message}))`;
     }
     case "nullable":
-      return `z.nullable(${render(schema.wrapped)})`;
+      return `z.nullable(${render(shape.schema)})`;
     case "object": {
-      const spreads = schema.extends.map((parent) => context.scope.use(parent));
-      const entries = Object.entries(schema.entries);
-      return `z.object(${renderEntries(entries, (_key, property) => renderProperty(property), spreads)})`;
+      const spreads = shape.extends.map((parent) => context.scope.use(parent));
+      return `z.object(${renderEntries(shape.properties, renderProperty, spreads)})`;
     }
     case "partial": {
       // N.b. z.partial() wraps entries with z.optional(), which would allow properties to be explicitly `undefined`
-      const name = context.scope.use(schema.source);
-      const entries = renderEntries(objectEntries(schema.source), (key) => `z.exactOptional(${name}.shape.${key})`);
+      const name = context.scope.use(shape.source);
+      const entries = renderEntries(shape.properties, (property) => `z.exactOptional(${name}.shape.${property.key})`);
       return `z.object(${entries})`;
     }
-    case "union":
-      return `z.union([${schema.options.map((option) => render(option)).join(", ")}]${renderMessage(schema.message, context)})`;
-    case "variant":
-      return `z.discriminatedUnion(${renderLiteral(schema.key)}, [${schema.options.map((option) => render(option)).join(", ")}])`;
-    case "intersect": {
+    case "anyOf":
+    case "oneOf":
+      return shape.discriminator === undefined
+        ? `z.union(${renderList(shape.schemas)}${renderMessage(shape.message, context)})`
+        : `z.discriminatedUnion(${renderLiteral(shape.discriminator)}, ${renderList(shape.schemas)}${renderMessage(shape.message, context)})`;
+    case "allOf": {
       // N.b. Zod throws an error for unmergeable intersections rather than reporting an issue, so there's no message
-      const [first, ...rest] = schema.options;
+      const [first, ...rest] = shape.schemas;
+      if (first === undefined) {
+        throw new Error("An allOf needs at least one schema");
+      }
       let rendered = render(first);
       for (const option of rest) {
         rendered = `z.intersection(${rendered}, ${render(option)})`;
@@ -167,7 +169,7 @@ function renderSchema(schema: Schema, context: Context, brand?: string): string 
       return rendered;
     }
     default:
-      throw new Error(`Unsupported schema: ${JSON.stringify(schema satisfies never)}`);
+      throw new Error(`Unsupported shape: ${JSON.stringify(shape satisfies never)}`);
   }
 }
 
@@ -184,8 +186,9 @@ function renderTypeGuard(definition: SchemaDefinition): string {
 
 function renderValue(definition: SchemaDefinition, context: Context): string {
   const { name, schema } = definition;
-  const rendered = renderSchema(schema, context, schema.kind === "string" && schema.brand === true ? name : undefined);
-  if (schema.kind === "number" && schema.base === undefined) {
+  const shape = shapeOf(schema, context.revision.components);
+  const rendered = renderSchema(schema, context, shape.kind === "string" && shape.brand ? name : undefined);
+  if (shape.kind === "number" && shape.base === undefined) {
     // N.b. z.toZod() can't match `number & {}` with the `number` Zod infers, though they're identical at runtime
     const directive =
       "// oxlint-disable-next-line typescript/consistent-type-assertions -- `number & {}` is identical to `number` at runtime";
@@ -206,7 +209,7 @@ export const ${name} = ${context.scope.use(definition.target)};`;
     case "constant":
       // Constants are re-exported from the types package, see generateModule()
       return "";
-    case "definition": {
+    case "schema": {
       const declaration = `${docs}\nexport type ${definition.name} = Types.${definition.name};\n${renderValue(definition, context)}`;
       return definition.typeGuard ? `${declaration}\n\n${renderTypeGuard(definition)}` : declaration;
     }
@@ -216,17 +219,21 @@ export const ${name} = ${context.scope.use(definition.target)};`;
 }
 
 function generateModule(module: Module, revision: Revision): string {
-  const index = indexRevision(revision);
-  const context: Context = { scope: createModuleScope(module, index), constants: new Set(), usesMessages: false };
+  const context: Context = {
+    revision,
+    scope: createModuleScope(module, revision),
+    constants: new Set(),
+    usesMessages: false,
+  };
 
   const definitions = module.definitions.map((definition) => renderDefinition(definition, context));
   const hasSchema = module.definitions.some((definition) => definition.kind !== "constant");
   const constants = module.definitions
-    .filter((definition): definition is ConstantDefinition => definition.kind === "constant")
+    .filter((definition) => definition.kind === "constant")
     .map((definition) => definition.name);
 
   const directives = [
-    hasDeprecatedEntries(module)
+    hasDeprecatedProperties(module)
       ? "/* oxlint-disable typescript/no-deprecated -- The API still returns deprecated properties, so they're validated */"
       : "",
     module.definitions.some((definition) => definition.kind === "alias")
@@ -266,14 +273,11 @@ function generateRootIndex(revision: Revision): string {
   ]);
 }
 
-const files = generatePackageFiles(revisions, {
+export default defineGenerator({
+  name: "zod",
   module: generateModule,
   revisionIndex: generateRevisionIndex,
   rootIndex: generateRootIndex,
-});
-
-const { removed, written } = await writeGeneratedFiles(files, {
-  root: fileURLToPath(new URL("..", import.meta.url)),
   format: async (filePath, contents) => {
     const result = await format(filePath, contents, formatConfig);
     if (result.errors.length > 0) {
@@ -282,7 +286,3 @@ const { removed, written } = await writeGeneratedFiles(files, {
     return result.code;
   },
 });
-
-process.stdout.write(
-  `Generated ${written.length} files${removed.length > 0 ? `, removed ${removed.join(", ")}` : ""}\n`,
-);

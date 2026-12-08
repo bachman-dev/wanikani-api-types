@@ -6,52 +6,122 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   GENERATED_HEADER,
-  alias,
-  array,
-  constant,
+  type ModuleDefinition,
+  type NumberShape,
+  type OpenApiDocument,
+  type RevisionDefinition,
+  type SchemaObject,
+  buildDocument,
   createModuleScope,
-  define,
+  createRevision,
   defineModule,
   defineRevision,
   findCycle,
   generatePackageFiles,
-  hasDeprecatedEntries,
-  indexRevision,
+  hasDeprecatedProperties,
+  indexComponents,
   joinBlocks,
-  literal,
-  number,
   numberChecks,
-  object,
-  objectEntries,
-  optionalProperty,
-  partial,
-  property,
+  objectProperties,
   referencesOf,
   renderImport,
   renderJsDoc,
   renderKey,
-  resolveAlias,
-  string,
-  textLines,
-  tuple,
-  union,
-  validateRevision,
-  variant,
+  schemaComponent,
+  shapeOf,
+  sortByDependencies,
+  validateDocument,
   walkSchema,
   writeGeneratedFiles,
 } from "../src/core/index.js";
-import { revisions } from "../src/index.js";
+import { revision, revisions } from "../src/index.js";
 
 vi.setConfig({ testTimeout: 5000 });
 
-describe("textLines", () => {
-  it("separates paragraphs with an empty line", () => {
-    expect(textLines(["One.", "Two."])).toStrictEqual(["One.", "", "Two."]);
-  });
-  it("keeps consecutive list items together", () => {
-    expect(textLines(["Intro:", "- A", "- B", "Outro."])).toStrictEqual(["Intro:", "", "- A", "- B", "", "Outro."]);
-  });
-});
+/**
+ * Defines a test revision from modules.
+ *
+ * @param modules The revision's modules
+ * @param messages The revision's custom messages
+ * @returns The revision's definition
+ */
+function testRevision(
+  modules: Record<string, ModuleDefinition>,
+  messages: Record<string, string> = {},
+): RevisionDefinition {
+  return {
+    openapi: "3.2.0",
+    info: { title: "Test", version: "20000101" },
+    components: { "x-messages": messages },
+    "x-modules": modules,
+  };
+}
+
+/**
+ * Builds a test document from a single module of schemas.
+ *
+ * @param schemas The schema components
+ * @param messages The revision's custom messages
+ * @returns The built document
+ */
+function testDocument(schemas: Record<string, SchemaObject>, messages: Record<string, string> = {}): OpenApiDocument {
+  return buildDocument(testRevision({ test: defineModule({ components: { schemas } }) }, messages)).document;
+}
+
+const SAFE_INTEGER: SchemaObject = { type: "integer", minimum: 0 };
+
+/**
+ * Lists the problems of a test document built from a single module of schemas.
+ *
+ * @param schemas The schema components
+ * @param messages The revision's custom messages
+ * @returns The document's problems
+ */
+function problemsOf(schemas: Record<string, SchemaObject>, messages: Record<string, string> = {}): string[] {
+  return validateDocument(testDocument(schemas, messages));
+}
+
+/**
+ * Gets the shape of a number schema.
+ *
+ * @param schema A number schema
+ * @param components The document's components
+ * @returns The number's shape
+ * @throws {TypeError} If the schema isn't a number
+ */
+function numberShapeOf(schema: SchemaObject, components: ReturnType<typeof indexComponents>): NumberShape {
+  const shape = shapeOf(schema, components);
+  if (shape.kind !== "number") {
+    throw new TypeError("Expected a number");
+  }
+  return shape;
+}
+
+/**
+ * Checks that a value is an OpenAPI document.
+ *
+ * @param value A value
+ * @returns Whether the value is a document
+ */
+function isDocument(value: unknown): value is OpenApiDocument {
+  return typeof value === "object" && value !== null && "openapi" in value && "components" in value;
+}
+
+/**
+ * Copies a document through JSON, as it would be read from the CLI's output.
+ *
+ * @param document The document
+ * @returns The copied document
+ * @throws {TypeError} If the copy isn't a document
+ */
+function throughJson(document: OpenApiDocument): OpenApiDocument {
+  // oxlint-disable-next-line unicorn/prefer-structured-clone -- The copy should be the JSON the CLI prints
+  const parsed: unknown = JSON.parse(JSON.stringify(document));
+  if (!isDocument(parsed)) {
+    throw new TypeError("Expected a document");
+  }
+  return parsed;
+}
 
 describe("renderJsDoc", () => {
   it("renders a description-only comment on one line", () => {
@@ -59,17 +129,25 @@ describe("renderJsDoc", () => {
   });
   it("renders nothing without docs", () => {
     expect(renderJsDoc(undefined)).toBe("");
+    expect(renderJsDoc({ title: "Only a title" })).toBe("");
   });
-  it("renders tags after the description", () => {
+  it("renders paragraphs and tags after the description", () => {
     expect(
       renderJsDoc(
-        { description: "Hello.", remarks: "Note.", see: ["https://example.com"] },
+        {
+          description: "Hello.\n\n- A\n- B",
+          "x-remarks": "Note.",
+          externalDocs: { url: "https://example.com" },
+        },
         { tags: ["@returns Nothing"] },
       ),
     ).toBe(
       [
         "/**",
         " * Hello.",
+        " *",
+        " * - A",
+        " * - B",
         " *",
         " * @remarks Note.",
         " * @see {@link https://example.com}",
@@ -78,206 +156,361 @@ describe("renderJsDoc", () => {
       ].join("\n"),
     );
   });
+  it("renders the description of a deprecated schema as the @deprecated tag", () => {
+    expect(renderJsDoc({ description: "Use something else.", deprecated: true })).toBe(
+      "/** @deprecated Use something else. */",
+    );
+    expect(renderJsDoc({ deprecated: true })).toBe("/** @deprecated */");
+  });
 });
 
-describe("renderJsDoc tags", () => {
-  it("renders multi-paragraph tags without a description", () => {
-    expect(renderJsDoc({ deprecated: ["Old.", "Use something else."] })).toBe(
-      ["/**", " * @deprecated Old.", " *", " * Use something else.", " */"].join("\n"),
-    );
+describe("shapeOf", () => {
+  const document = testDocument({
+    SafeInteger: SAFE_INTEGER,
+    Alias: { description: "Another name", $ref: "#/components/schemas/SafeInteger" },
+    Inline: { "x-inline": true, type: "string" },
+    Base: { type: "object", required: ["a"], properties: { a: { type: "string" } } },
+    Derived: {
+      allOf: [{ $ref: "#/components/schemas/Base" }, { type: "object", properties: { b: { type: "boolean" } } }],
+    },
+  });
+  const components = indexComponents(document);
+  const shape = (schema: SchemaObject): ReturnType<typeof shapeOf> => shapeOf(schema, components);
+
+  it("follows aliases of references", () => {
+    expect(shape({ $ref: "#/components/schemas/Alias" })).toMatchObject({ kind: "$ref", name: "SafeInteger" });
+  });
+  it("marks references to inline components", () => {
+    expect(shape({ $ref: "#/components/schemas/Inline" })).toMatchObject({ kind: "$ref", inline: true });
+  });
+  it("makes a number extending a reference with number keywords next to it", () => {
+    expect(shape({ $ref: "#/components/schemas/SafeInteger", maximum: 5 })).toStrictEqual({
+      kind: "number",
+      integer: false,
+      base: "SafeInteger",
+      maximum: { value: 5 },
+    });
+  });
+  it("makes nullable schemas from type arrays and null options", () => {
+    expect(shape({ type: ["string", "null"], enum: ["a", null] })).toStrictEqual({
+      kind: "nullable",
+      schema: { type: "string", enum: ["a"] },
+    });
+    expect(shape({ oneOf: [{ $ref: "#/components/schemas/Base" }, { type: "null" }] })).toStrictEqual({
+      kind: "nullable",
+      schema: { $ref: "#/components/schemas/Base" },
+    });
+  });
+  it("tells unions apart from discriminated unions", () => {
+    expect(shape({ anyOf: [{ type: "string" }, { type: "boolean" }] })).toMatchObject({ kind: "anyOf" });
+    expect(
+      shape({ oneOf: [{ type: "string" }, { type: "boolean" }], discriminator: { propertyName: "kind" } }),
+    ).toMatchObject({ kind: "oneOf", discriminator: "kind" });
+  });
+  it("tells objects extending others apart from intersections", () => {
+    expect(shape(schemaComponent("Derived", components))).toMatchObject({ kind: "object", extends: ["Base"] });
+    expect(
+      shape({ allOf: [{ type: "object", properties: {} }, { oneOf: [{ type: "string" }, { type: "number" }] }] }),
+    ).toMatchObject({ kind: "allOf" });
+  });
+  it("labels tuple items with their titles", () => {
+    expect(
+      shape({
+        type: "array",
+        prefixItems: [{ title: "first", type: "string" }],
+        items: { title: "rest", type: "string" },
+        minItems: 1,
+        uniqueItems: true,
+      }),
+    ).toMatchObject({ kind: "tuple", prefixItems: [{ label: "first" }], items: { label: "rest" }, unique: {} });
+  });
+  it("throws for unsupported schemas", () => {
+    expect(() => shape({ type: "array" })).toThrow("Unsupported schema");
   });
 });
 
 describe("numberChecks", () => {
-  const Base = define("Base", number({ integer: true, min: 0 }), "A base number.");
-  const LIMIT = constant("LIMIT", 9, "A limit.");
-  it("only applies checks that tighten the base", () => {
-    expect(numberChecks(number({ base: Base, integer: true, min: 0, max: LIMIT }))).toStrictEqual({
-      integer: false,
-      max: LIMIT,
-    });
-    expect(numberChecks(number({ base: Base, min: 1 }))).toStrictEqual({ integer: false, min: 1 });
-  });
-  it("inherits bounds through every base", () => {
-    const Unbounded = define("Unbounded", number({ integer: true }), "An unbounded integer.");
-    const Capped = define("Capped", number({ base: Unbounded, max: LIMIT }), "A capped integer.");
-    const Narrowed = define("Narrowed", number({ base: Capped, min: 1 }), "A narrowed integer.");
-    expect(numberChecks(number({ base: Narrowed, min: 1, max: LIMIT }))).toStrictEqual({ integer: false });
-    expect(numberChecks(number({ base: Narrowed, max: 5 }))).toStrictEqual({ integer: false, max: 5 });
-  });
-  it("applies every check without a base", () => {
-    expect(numberChecks(Base.schema)).toStrictEqual({ integer: true, min: 0 });
-  });
-});
-
-describe("objectEntries", () => {
-  const Parent = define("Parent", object({ a: property(string()) }), "A parent.");
-  const Child = define("Child", object({ b: optionalProperty(string()) }, { extends: [Parent] }), "A child.");
-  it("includes inherited entries", () => {
-    expect(objectEntries(Child).map(([key, entry]) => [key, entry.optional])).toStrictEqual([
-      ["a", false],
-      ["b", true],
-    ]);
-  });
-  it("makes entries of partial definitions optional", () => {
-    const Partial = define("Partial", partial(Child), "A partial child.");
-    expect(objectEntries(Partial).map(([key, entry]) => [key, entry.optional])).toStrictEqual([
-      ["a", true],
-      ["b", true],
-    ]);
-  });
-});
-
-describe("hasDeprecatedEntries", () => {
-  it("finds deprecated entries in nested objects", () => {
-    const Nested = define(
-      "Nested",
-      object({ outer: property(object({ inner: property(string(), { deprecated: "Old." }) })) }),
-      "Nested.",
+  it("doesn't repeat checks inherited from the base", () => {
+    const components = indexComponents(testDocument({ SafeInteger: SAFE_INTEGER }));
+    const extended = numberShapeOf(
+      { $ref: "#/components/schemas/SafeInteger", type: "integer", minimum: 0 },
+      components,
     );
-    expect(hasDeprecatedEntries(defineModule("nested", [Nested]))).toBe(true);
-    expect(hasDeprecatedEntries(defineModule("other", [constant("OTHER", 1, "Other.")]))).toBe(false);
+    expect(numberChecks(extended, components)).toStrictEqual({ integer: false });
+    const raised = numberShapeOf({ $ref: "#/components/schemas/SafeInteger", minimum: 1 }, components);
+    expect(numberChecks(raised, components)).toStrictEqual({ integer: false, minimum: { value: 1 } });
   });
 });
 
-describe("createModuleScope", () => {
-  it("only imports used definitions from other modules", () => {
-    const First = define("First", string(), "First.");
-    const Second = define("Second", array(First), "Second.");
-    const firstModule = defineModule("first", [First]);
-    const secondModule = defineModule("second", [Second]);
-    const index = indexRevision({ modules: [firstModule, secondModule] });
+describe("buildDocument", () => {
+  const definition = testRevision({
+    numbers: defineModule({
+      components: {
+        "x-constants": { MAX: { description: "The maximum.", const: 9 } },
+        schemas: { Small: { type: "integer", "x-maximum-ref": "#/components/x-constants/MAX" } },
+      },
+    }),
+    objects: defineModule({
+      components: {
+        schemas: {
+          Base: { type: "object", required: ["a"], properties: { a: { description: "A.", type: "string" } } },
+          Derived: {
+            allOf: [
+              { $ref: "#/components/schemas/Base" },
+              { type: "object", required: ["b"], properties: { b: { type: "boolean" } } },
+            ],
+          },
+          Partial: { "x-partial-of": "#/components/schemas/Derived" },
+        },
+      },
+    }),
+  });
 
-    const scope = createModuleScope(secondModule, index);
-    expect(scope.use(First)).toBe("First");
-    expect(scope.use(Second)).toBe("Second");
-    expect(scope.imports()).toStrictEqual(new Map([[firstModule, ["First"]]]));
+  it("tags components with their module, and fills in keywords derived from extensions", () => {
+    const { document, problems } = buildDocument(definition);
+    expect(problems).toStrictEqual([]);
+    expect(document.components["x-constants"]?.MAX?.["x-module"]).toBe("numbers");
+    expect(document.components.schemas?.Small).toMatchObject({ maximum: 9, "x-module": "numbers" });
+    expect(document.components.schemas?.Partial).toStrictEqual({
+      "x-partial-of": "#/components/schemas/Derived",
+      "x-module": "objects",
+      type: "object",
+      properties: { a: { description: "A.", type: "string" }, b: { type: "boolean" } },
+    });
+  });
+  it("reports components defined more than once, and bounds that don't match their constant", () => {
+    const { problems } = buildDocument(
+      testRevision({
+        one: defineModule({ components: { "x-constants": { Same: { const: 1 } } } }),
+        two: defineModule({
+          components: {
+            schemas: { Same: { type: "integer", minimum: 2, "x-minimum-ref": "#/components/x-constants/Same" } },
+          },
+        }),
+      }),
+    );
+    expect(problems).toStrictEqual([
+      "Same is defined more than once",
+      "Same has a minimum of 2, but x-minimum-ref names a constant of 1",
+    ]);
   });
 });
 
-describe("validateRevision", () => {
-  it("every revision is valid", () => {
+describe("validateDocument", () => {
+  it("accepts the supported revisions", () => {
     expect.hasAssertions();
-    for (const revision of revisions) {
-      expect(validateRevision(revision)).toStrictEqual([]);
+    for (const supported of revisions) {
+      expect(validateDocument(supported.document)).toStrictEqual([]);
     }
   });
-  it("reports invalid definitions", () => {
-    const Outside = define("Outside", string(), "Not in any module.");
-    const Later = define("Later", string(), "Defined later.");
-    const Branded = define("Branded", array(string({ brand: true })), "A nested brand.");
-    const Variant = define(
-      "Variant",
-      variant("kind", [object({ kind: property(string()) }), object({ kind: property(literal("b")) })]),
-      "A variant.",
-    );
-    const Messaged = define("Messaged", union([string(), number()], { message: "missing" }), "A message.");
-    const UsesLater = define("UsesLater", array(Later), "Uses a later definition.");
-    const UsesOutside = alias("UsesOutside", Outside, "Aliases an outside definition.");
-    const Duplicate = define("Later", string(), "A duplicate name.");
-
+  it("reports references that don't exist", () => {
+    expect(problemsOf({ A: { $ref: "#/components/schemas/Missing" } })).toStrictEqual([
+      "A references #/components/schemas/Missing, which doesn't exist",
+    ]);
+  });
+  it("reports keywords the generators don't support", () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- Not a supported keyword
+    expect(problemsOf({ A: { type: "string", pattern: "^a$" } as SchemaObject })).toStrictEqual([
+      "A has pattern, which isn't supported for a schema with a shape of string",
+    ]);
+    expect(problemsOf({ A: { type: "string", minimum: 1 } })).toStrictEqual([
+      "A has minimum, which isn't supported for a schema with a shape of string",
+    ]);
+  });
+  it("reports a nullable enum without null", () => {
+    expect(problemsOf({ A: { type: ["string", "null"], enum: ["a"] } })).toStrictEqual([
+      'A has a type including "null", so its enum needs to include null',
+    ]);
+  });
+  it("reports required properties that don't exist", () => {
+    expect(problemsOf({ A: { type: "object", required: ["b"], properties: {} } })).toStrictEqual([
+      'A requires "b", which isn\'t one of its properties',
+    ]);
+  });
+  it("reports messages that don't exist or aren't used", () => {
     expect(
-      validateRevision({
-        messages: {},
-        modules: [defineModule("module", [UsesLater, Later, Branded, Variant, Messaged, UsesOutside, Duplicate])],
+      problemsOf({ A: { anyOf: [{ type: "string" }, { type: "boolean" }], "x-messages": { allOf: "missing" } } }),
+    ).toStrictEqual([
+      "A has a message for allOf, which it doesn't use",
+      'A uses the message "missing", which isn\'t in components["x-messages"]',
+    ]);
+  });
+  it("reports brands and component-only keywords that aren't on a component", () => {
+    expect(
+      problemsOf({
+        A: { type: "object", properties: { b: { type: "string", "x-brand": true, "x-type-guard": true } } },
       }),
     ).toStrictEqual([
-      "UsesLater references Later before it's defined in module",
-      "Branded has a branded string that isn't its top-level schema",
-      'Variant has a variant option without a literal "kind" entry',
-      "Messaged uses the message \"missing\", which isn't in the revision's messages",
-      "UsesOutside references Outside, which isn't part of any module",
-      "Later is defined more than once",
+      "A.properties.b has x-type-guard, which is only allowed for a component",
+      "A.properties.b has x-brand, which is only allowed for a component's top-level schema",
     ]);
   });
-  it("reports modules that depend on each other", () => {
-    const First = define("First", string(), "First.");
-    const Second = define("Second", array(First), "Second.");
-    const Third = define("Third", array(Second), "Third.");
+  it("reports discriminated options without a const property", () => {
     expect(
-      validateRevision({
-        messages: {},
-        modules: [defineModule("first", [First, Third]), defineModule("second", [Second])],
+      problemsOf({
+        A: {
+          oneOf: [
+            { type: "object", required: ["kind"], properties: { kind: { type: "string", const: "a" } } },
+            { type: "object", properties: { kind: { type: "string" } } },
+          ],
+          discriminator: { propertyName: "kind" },
+        },
       }),
-    ).toStrictEqual(["Modules depend on each other in a cycle: first -> second -> first"]);
+    ).toStrictEqual(['A option 1 needs a required "kind" property with a const value']);
   });
-});
-
-describe("walkSchema", () => {
-  it("visits tuple items with and without a rest item", () => {
-    const visited: string[] = [];
-    walkSchema(tuple([{ name: "first", schema: string() }]), (schema) => {
-      visited.push(schema.kind);
-    });
-    walkSchema(tuple([], { rest: { name: "rest", schema: number() } }), (schema) => {
-      visited.push(schema.kind);
-    });
-    expect(visited).toStrictEqual(["tuple", "string", "tuple", "number"]);
-  });
-});
-
-describe("referencesOf", () => {
-  const Target = define("Target", string(), "A target.");
-  const Alias = alias("Alias", Target, "An alias.");
-  it("references an alias's target", () => {
-    expect(referencesOf(Alias)).toStrictEqual([Target]);
-  });
-  it("references a constant's type, if any", () => {
-    expect(referencesOf(constant("TYPED", "value", "Typed.", { type: Target }))).toStrictEqual([Target]);
-    expect(referencesOf(constant("UNTYPED", "value", "Untyped."))).toStrictEqual([]);
-  });
-  it("references aliases used by a schema", () => {
-    expect(referencesOf(define("UsesAlias", array(Alias), "Uses an alias."))).toStrictEqual([Alias]);
-  });
-});
-
-describe("resolveAlias", () => {
-  it("follows aliases to their target", () => {
-    const Target = define("Target", string(), "A target.");
-    expect(resolveAlias(alias("Alias", Target, "An alias."))).toBe(Target);
-    expect(resolveAlias(Target)).toBe(Target);
-  });
-});
-
-describe("indexRevision", () => {
-  it("finds the module of each definition", () => {
-    const Inside = define("Inside", string(), "Inside.");
-    const Outside = define("Outside", string(), "Outside.");
-    const module = defineModule("module", [Inside]);
-    const index = indexRevision({ modules: [module] });
-    expect(index.moduleOf(Inside)).toBe(module);
-    expect(index.findModule(Outside)).toBeUndefined();
-    expect(() => index.moduleOf(Outside)).toThrow("Outside isn't part of any module in the revision");
-  });
-});
-
-describe("findCycle", () => {
-  it("finds a cycle", () => {
-    const graph = new Map([
-      ["a", new Set(["b"])],
-      ["b", new Set(["c"])],
-      ["c", new Set(["b"])],
+  it("reports tuples whose items can be missing, or are only partly labelled", () => {
+    expect(
+      problemsOf({
+        A: { type: "array", prefixItems: [{ title: "first", type: "string" }], items: { type: "string" } },
+      }),
+    ).toStrictEqual([
+      "A needs a minItems of 1, so each of its prefixItems is required",
+      "A needs a title for all of its items, or none of them",
     ]);
-    expect(findCycle(graph)).toStrictEqual(["b", "c", "b"]);
   });
-  it("treats dependencies without an entry as having none", () => {
-    expect(findCycle(new Map([["a", new Set(["b"])]]))).toBeUndefined();
+  it("reports components and modules that depend on each other in a cycle", () => {
+    const { document } = buildDocument(
+      testRevision({
+        one: defineModule({
+          components: { schemas: { A: { type: "array", items: { $ref: "#/components/schemas/B" } } } },
+        }),
+        two: defineModule({
+          components: { schemas: { B: { type: "array", items: { $ref: "#/components/schemas/A" } } } },
+        }),
+      }),
+    );
+    expect(validateDocument(document)).toStrictEqual([
+      "Components depend on each other in a cycle: A -> B -> A",
+      "Modules depend on each other in a cycle: one -> two -> one",
+    ]);
   });
 });
 
 describe("defineRevision", () => {
-  it("names the revision's folder", () => {
-    expect(defineRevision({ revision: "20000101", modules: [], messages: {} }).folder).toBe("v20000101");
-  });
-  it("throws for an invalid revision", () => {
-    const Duplicate = define("Duplicate", string(), "Duplicate.");
+  it("throws with every problem in the revision", () => {
     expect(() =>
-      defineRevision({
-        revision: "20000101",
-        modules: [defineModule("module", [Duplicate, Duplicate])],
-        messages: {},
-      }),
+      defineRevision(
+        testRevision({
+          one: defineModule({ components: { schemas: { Duplicate: { type: "string" } } } }),
+          two: defineModule({ components: { schemas: { Duplicate: { type: "string" } } } }),
+        }),
+      ),
     ).toThrow("Invalid schema for revision 20000101:\n- Duplicate is defined more than once");
+    expect(() => defineRevision(testRevision({ one: defineModule({ components: { schemas: { A: {} } } }) }))).toThrow(
+      "Invalid schema for revision 20000101:\n- A uses keywords in a combination that isn't supported",
+    );
+  });
+  it("orders constants first, then schemas after those they depend on, without inline components", () => {
+    const defined = defineRevision(
+      testRevision({
+        test: defineModule({
+          components: {
+            schemas: {
+              Later: { type: "array", items: { $ref: "#/components/schemas/Inline" } },
+              Earlier: { type: "string" },
+              Inline: { "x-inline": true, type: "array", items: { $ref: "#/components/schemas/Earlier" } },
+              Alias: { $ref: "#/components/schemas/Earlier" },
+            },
+            "x-constants": { CONSTANT: { $ref: "#/components/schemas/Earlier", const: "a" } },
+          },
+        }),
+      }),
+    );
+    expect(defined.folder).toBe("v20000101");
+    expect(defined.modules[0]?.definitions.map((definition) => `${definition.kind}:${definition.name}`)).toStrictEqual([
+      "constant:CONSTANT",
+      "schema:Earlier",
+      "schema:Later",
+      "alias:Alias",
+    ]);
+    expect(defined.modules[0]?.definitions[0]).toMatchObject({ value: "a", type: "Earlier" });
+    expect(() => defined.moduleOf("Missing")).toThrow("Missing isn't part of any module in the revision");
+  });
+});
+
+describe("the latest revision", () => {
+  it("can be recreated from its JSON document", () => {
+    const recreated = createRevision(throughJson(revision.document));
+    expect(recreated.modules).toStrictEqual(revision.modules);
+  });
+  it("tags every component with its module", () => {
+    expect.hasAssertions();
+    for (const component of [...revision.components.schemas.values(), ...revision.components.constants.values()]) {
+      expect(component["x-module"]).toBeTypeOf("string");
+    }
+  });
+  it("lists properties of objects, including inherited ones", () => {
+    expect(
+      objectProperties("StudyMaterialCreatePayload", revision.components).map((property) => property.key),
+    ).toStrictEqual(["meaning_note", "meaning_synonyms", "reading_note", "subject_id"]);
+  });
+  it("follows inline components when listing references", () => {
+    const parameters = schemaComponent("CollectionParameters", revision.components);
+    expect([...referencesOf(parameters, revision.components)]).toStrictEqual([
+      ["SafeInteger", "schema"],
+      ["DatableString", "schema"],
+    ]);
+  });
+  it("finds deprecated properties", () => {
+    expect(
+      revision.modules.filter((module) => hasDeprecatedProperties(module)).map((module) => module.name),
+    ).toStrictEqual(["user"]);
+  });
+});
+
+describe("walkSchema", () => {
+  it("visits nested schemas with their path", () => {
+    const paths: string[] = [];
+    walkSchema(
+      {
+        type: "object",
+        properties: { a: { type: "array", items: { anyOf: [{ type: "string" }, { type: "null" }] } } },
+      },
+      (_schema, schemaPath) => {
+        paths.push(schemaPath);
+      },
+    );
+    expect(paths).toStrictEqual([
+      "",
+      "properties.a",
+      "properties.a.items",
+      "properties.a.items.anyOf[0]",
+      "properties.a.items.anyOf[1]",
+    ]);
+  });
+});
+
+describe("findCycle and sortByDependencies", () => {
+  it("finds the first cycle", () => {
+    const graph = new Map([
+      ["a", new Set(["b"])],
+      ["b", new Set(["c"])],
+      ["c", new Set(["a"])],
+    ]);
+    expect(findCycle(graph)).toStrictEqual(["a", "b", "c", "a"]);
+    expect(() => sortByDependencies(["a", "b", "c"], graph)).toThrow("Cycle: a -> b -> c -> a");
+  });
+  it("sorts nodes after their dependencies, otherwise keeping their order", () => {
+    const graph = new Map([
+      ["a", new Set(["c"])],
+      ["b", new Set<string>()],
+      ["c", new Set(["outside"])],
+    ]);
+    expect(findCycle(graph)).toBeUndefined();
+    expect(sortByDependencies(["a", "b", "c"], graph)).toStrictEqual(["b", "c", "a"]);
+  });
+});
+
+describe("createModuleScope", () => {
+  it("only imports components from other modules", () => {
+    const module = revision.moduleOf("Assignment");
+    const scope = createModuleScope(module, revision);
+    expect(scope.use("Assignment")).toBe("Assignment");
+    expect(scope.use("SafeInteger")).toBe("SafeInteger");
+    expect(scope.use("Level")).toBe("Level");
+    expect([...scope.imports()].map(([imported, names]) => [imported.name, names])).toStrictEqual([
+      ["base", ["Level", "SafeInteger"]],
+    ]);
   });
 });
 
@@ -308,8 +541,8 @@ describe("renderKey", () => {
 
 describe("generatePackageFiles", () => {
   it("generates every module, revision index, and the package index", () => {
-    const [revision] = revisions;
     const files = generatePackageFiles(revisions, {
+      name: "test",
       module: (module) => module.name,
       revisionIndex: (current) => current.folder,
       rootIndex: (latest) => `latest: ${latest.folder}`,
@@ -320,9 +553,9 @@ describe("generatePackageFiles", () => {
     expect(files.at(-1)).toStrictEqual({ path: "src/index.ts", contents: "latest: v20170710" });
   });
   it("throws without any revisions", () => {
-    expect(() => generatePackageFiles([], { module: () => "", revisionIndex: () => "", rootIndex: () => "" })).toThrow(
-      "There are no revisions to generate",
-    );
+    expect(() =>
+      generatePackageFiles([], { name: "test", module: () => "", revisionIndex: () => "", rootIndex: () => "" }),
+    ).toThrow("There are no revisions to generate");
   });
 });
 
@@ -359,6 +592,7 @@ describe("writeGeneratedFiles", () => {
       const folder = path.join(root, "src");
       await fs.mkdir(folder);
       await fs.writeFile(path.join(folder, "stale.ts"), `${GENERATED_HEADER}\n`);
+      await fs.writeFile(path.join(folder, "legacy.ts"), "// This file is generated by scripts/generate.ts\n");
       await fs.writeFile(path.join(folder, "manual.ts"), "// Hand-written\n");
 
       const result = await writeGeneratedFiles([{ path: "src/new.ts", contents: "export {};\n" }], {
@@ -366,11 +600,24 @@ describe("writeGeneratedFiles", () => {
         format: appendOnce,
       });
 
-      expect(result).toStrictEqual({ removed: [path.join("src", "stale.ts")], written: [path.join("src", "new.ts")] });
+      expect(result.written).toStrictEqual([path.join("src", "new.ts")]);
+      expect(result.removed.toSorted()).toStrictEqual([path.join("src", "legacy.ts"), path.join("src", "stale.ts")]);
       await expect(fs.readFile(path.join(folder, "new.ts"), "utf8")).resolves.toBe(
         `${GENERATED_HEADER}\n\nexport {};\n// Formatted\n`,
       );
       await expect(fs.readdir(folder)).resolves.toStrictEqual(["manual.ts", "new.ts"]);
+    } finally {
+      await fs.rm(root, { recursive: true });
+    }
+  });
+  it("writes files as generated without a formatter", async () => {
+    expect.hasAssertions();
+    const root = await fs.mkdtemp(path.join(tmpdir(), "wanikani-api-schema-"));
+    try {
+      await writeGeneratedFiles([{ path: "plain.ts", contents: "export {};\n" }], { root });
+      await expect(fs.readFile(path.join(root, "plain.ts"), "utf8")).resolves.toBe(
+        `${GENERATED_HEADER}\n\nexport {};\n`,
+      );
     } finally {
       await fs.rm(root, { recursive: true });
     }

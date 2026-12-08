@@ -26,8 +26,8 @@
   },
   "scripts": {
     "build": "tsdown --config tsdown.config.ts",
-    "check": "tsc --noEmit && tsc --noEmit -p scripts",
-    "generate": "node scripts/generate.ts"
+    "check": "tsc --noEmit && tsc --noEmit -p generator",
+    "generate": "wanikani-api-schema generate --generator ./generator/index.ts"
   },
   "devDependencies": {
     "@bachman-dev/wanikani-api-fixtures": "workspace:*",

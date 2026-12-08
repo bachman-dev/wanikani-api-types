@@ -2,7 +2,7 @@
   "name": "@bachman-dev/wanikani-api-schema",
   "version": "0.0.0",
   "private": true,
-  "description": "The base WaniKani API schema used to generate types and runtime schema definitions",
+  "description": "The WaniKani API as OpenAPI 3.2 documents, and the CLI that generates types and runtime schema from them",
   "homepage": "https://wanikani-api-types.bachman.dev",
   "license": "MIT",
   "author": "Collin Bachman <collin.r68zdn9d@bachman.dev>",
@@ -11,12 +11,16 @@
     "url": "https://github.com/bachman-dev/wanikani-api-types.git",
     "directory": "packages/schema"
   },
+  "bin": {
+    "wanikani-api-schema": "./dist/bin.mjs"
+  },
   "files": [
     "dist"
   ],
   "type": "module",
   "exports": {
     ".": "./dist/index.mjs",
+    "./cli": "./dist/cli.mjs",
     "./core": "./dist/core/index.mjs",
     "./v20170710": "./dist/v20170710/index.mjs",
     "./package.json": "./package.json"

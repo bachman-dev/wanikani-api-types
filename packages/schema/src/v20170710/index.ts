@@ -1,4 +1,3 @@
-// oxlint-disable oxc/no-barrel-file -- This is an entrypoint for the v20170710 API revision
 import { defineRevision } from "../core/index.js";
 import assignments from "./assignments.js";
 import base from "./base.js";
@@ -13,42 +12,38 @@ import summary from "./summary.js";
 import user from "./user.js";
 import voiceActors from "./voice-actors.js";
 
-export * from "./assignments.js";
-export * from "./base.js";
-export * from "./level-progressions.js";
-export * from "./resets.js";
-export * from "./review-statistics.js";
-export * from "./reviews.js";
-export * from "./spaced-repetition-systems.js";
-export * from "./study-materials.js";
-export * from "./subjects.js";
-export * from "./summary.js";
-export * from "./user.js";
-export * from "./voice-actors.js";
-
 /** The schema of the v20170710 WaniKani API revision. */
-export const revision = defineRevision({
-  revision: "20170710",
-  modules: [
+export default defineRevision({
+  openapi: "3.2.0",
+  info: {
+    title: "WaniKani API",
+    version: "20170710",
+    summary: "The WaniKani API, as used by @bachman-dev/wanikani-api-types and its schema libraries.",
+  },
+  externalDocs: { url: "https://docs.api.wanikani.com/20170710/" },
+  servers: [{ url: "https://api.wanikani.com/v2" }],
+  components: {
+    "x-messages": {
+      dateUnion: "Expected either a valid ISO-8601 timestamp string or a JavaScript Date",
+      reviewPayloadIntersect:
+        "Failed to intersect Review Payload objects; this is usually caused when trying to merge a base object with key/value type conflicts.",
+      reviewPayloadUnion:
+        "Review Payload must have one and only one of either an assignment_id or subject_id positive integer",
+      subjectTupleDuplicate: "Duplicate Subject Type detected in Subject Tuple",
+    },
+  },
+  "x-modules": {
     assignments,
     base,
-    levelProgressions,
+    "level-progressions": levelProgressions,
     resets,
-    reviewStatistics,
+    "review-statistics": reviewStatistics,
     reviews,
-    spacedRepetitionSystems,
-    studyMaterials,
+    "spaced-repetition-systems": spacedRepetitionSystems,
+    "study-materials": studyMaterials,
     subjects,
     summary,
     user,
-    voiceActors,
-  ],
-  messages: {
-    dateUnion: "Expected either a valid ISO-8601 timestamp string or a JavaScript Date",
-    reviewPayloadIntersect:
-      "Failed to intersect Review Payload objects; this is usually caused when trying to merge a base object with key/value type conflicts.",
-    reviewPayloadUnion:
-      "Review Payload must have one and only one of either an assignment_id or subject_id positive integer",
-    subjectTupleDuplicate: "Duplicate Subject Type detected in Subject Tuple",
+    "voice-actors": voiceActors,
   },
 });

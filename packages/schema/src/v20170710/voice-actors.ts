@@ -1,46 +1,70 @@
-import { alias, array, define, defineModule, literal, object, picklist, property, string } from "../core/index.js";
-import { BaseCollection, BaseResource, CollectionParameters, DatableString, SafeInteger } from "./base.js";
+import { defineModule } from "../core/index.js";
 
-const collectionSee = ["https://docs.api.wanikani.com/20170710/#get-all-voice-actors"];
-
-export const VoiceActor = define(
-  "VoiceActor",
-  object(
-    {
-      data: property(
-        object({
-          created_at: property(DatableString, "Timestamp for when the voice actor was added to WaniKani."),
-          description: property(string(), "Details about the voice actor."),
-          gender: property(picklist(["female", "male"]), "The voice actor's gender, either `male` or `female`."),
-          name: property(string(), "The voice actor's name."),
-        }),
-        "Data for the returned voice actor.",
-      ),
-      id: property(SafeInteger, "A unique number identifying the voice actor."),
-      object: property(literal("voice_actor"), "The kind of object returned."),
+export default defineModule({
+  components: {
+    schemas: {
+      VoiceActor: {
+        description: "Available voice actors used for vocabulary reading pronunciation audio.",
+        externalDocs: { url: "https://docs.api.wanikani.com/20170710/#voice-actors" },
+        "x-type-guard": true,
+        allOf: [
+          { $ref: "#/components/schemas/BaseResource" },
+          {
+            type: "object",
+            required: ["data", "id", "object"],
+            properties: {
+              data: {
+                description: "Data for the returned voice actor.",
+                type: "object",
+                required: ["created_at", "description", "gender", "name"],
+                properties: {
+                  created_at: {
+                    description: "Timestamp for when the voice actor was added to WaniKani.",
+                    $ref: "#/components/schemas/DatableString",
+                  },
+                  description: { description: "Details about the voice actor.", type: "string" },
+                  gender: {
+                    description: "The voice actor's gender, either `male` or `female`.",
+                    type: "string",
+                    enum: ["female", "male"],
+                  },
+                  name: { description: "The voice actor's name.", type: "string" },
+                },
+              },
+              id: {
+                description: "A unique number identifying the voice actor.",
+                $ref: "#/components/schemas/SafeInteger",
+              },
+              object: { description: "The kind of object returned.", type: "string", const: "voice_actor" },
+            },
+          },
+        ],
+      },
+      VoiceActorCollection: {
+        description: "A collection of voice actors returned from the WaniKani API.",
+        externalDocs: { url: "https://docs.api.wanikani.com/20170710/#get-all-voice-actors" },
+        "x-type-guard": true,
+        allOf: [
+          { $ref: "#/components/schemas/BaseCollection" },
+          {
+            type: "object",
+            required: ["data"],
+            properties: {
+              data: {
+                description: "An array of returned voice actors.",
+                type: "array",
+                items: { $ref: "#/components/schemas/VoiceActor" },
+              },
+            },
+          },
+        ],
+      },
+      VoiceActorParameters: {
+        description:
+          "Parameters that can be passed to the WaniKani API to filter a request for a Voice Actor Collection.",
+        externalDocs: { url: "https://docs.api.wanikani.com/20170710/#get-all-voice-actors" },
+        $ref: "#/components/schemas/CollectionParameters",
+      },
     },
-    { extends: [BaseResource] },
-  ),
-  {
-    description: "Available voice actors used for vocabulary reading pronunciation audio.",
-    see: ["https://docs.api.wanikani.com/20170710/#voice-actors"],
   },
-  { typeGuard: true },
-);
-
-export const VoiceActorCollection = define(
-  "VoiceActorCollection",
-  object({ data: property(array(VoiceActor), "An array of returned voice actors.") }, { extends: [BaseCollection] }),
-  {
-    description: "A collection of voice actors returned from the WaniKani API.",
-    see: collectionSee,
-  },
-  { typeGuard: true },
-);
-
-export const VoiceActorParameters = alias("VoiceActorParameters", CollectionParameters, {
-  description: "Parameters that can be passed to the WaniKani API to filter a request for a Voice Actor Collection.",
-  see: collectionSee,
 });
-
-export default defineModule("voice-actors", [VoiceActor, VoiceActorCollection, VoiceActorParameters]);
