@@ -69,19 +69,23 @@ describe("ApiRequestFactory", () => {
   testFor("Return Type for Create Study Material", ({ requestFactory }) => {
     expectTypeOf(
       requestFactory.studyMaterials.create({
-        subject_id: 123,
-        meaning_note: "A note",
-        reading_note: "B note",
-        meaning_synonyms: ["one", "two", "three"],
+        study_material: {
+          subject_id: 123,
+          meaning_note: "A note",
+          reading_note: "B note",
+          meaning_synonyms: ["one", "two", "three"],
+        },
       }),
     ).toEqualTypeOf<Requests.ApiRequest>();
   });
   testFor("Return Type for Update Study Material", ({ requestFactory }) => {
     expectTypeOf(
       requestFactory.studyMaterials.update(1, {
-        meaning_note: "A note",
-        reading_note: "B note",
-        meaning_synonyms: ["one", "two", "three"],
+        study_material: {
+          meaning_note: "A note",
+          reading_note: "B note",
+          meaning_synonyms: ["one", "two", "three"],
+        },
       }),
     ).toEqualTypeOf<Requests.ApiRequest>();
   });

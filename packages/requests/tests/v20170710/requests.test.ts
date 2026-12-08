@@ -484,13 +484,15 @@ describe("ApiRequestFactory", () => {
       "content-type": "application/json",
       "x-forwarded-for": "192.168.1.1",
     };
-    const expectedBody = `{"subject_id":123,"meaning_note":"A note","reading_note":"B note","meaning_synonyms":["one","two","three"]}`;
+    const expectedBody = `{"study_material":{"subject_id":123,"meaning_note":"A note","reading_note":"B note","meaning_synonyms":["one","two","three"]}}`;
 
     const payload: Types.StudyMaterialCreatePayload = {
-      subject_id: 123,
-      meaning_note: "A note",
-      reading_note: "B note",
-      meaning_synonyms: ["one", "two", "three"],
+      study_material: {
+        subject_id: 123,
+        meaning_note: "A note",
+        reading_note: "B note",
+        meaning_synonyms: ["one", "two", "three"],
+      },
     };
 
     const request = requestFactory.studyMaterials.create(payload, putPostOptions);
@@ -510,12 +512,14 @@ describe("ApiRequestFactory", () => {
       "content-type": "application/json",
       "x-forwarded-for": "192.168.1.1",
     };
-    const expectedBody = `{"meaning_note":"A note","reading_note":"B note","meaning_synonyms":["one","two","three"]}`;
+    const expectedBody = `{"study_material":{"meaning_note":"A note","reading_note":"B note","meaning_synonyms":["one","two","three"]}}`;
 
     const payload: Types.StudyMaterialUpdatePayload = {
-      meaning_note: "A note",
-      reading_note: "B note",
-      meaning_synonyms: ["one", "two", "three"],
+      study_material: {
+        meaning_note: "A note",
+        reading_note: "B note",
+        meaning_synonyms: ["one", "two", "three"],
+      },
     };
 
     const request = requestFactory.studyMaterials.update(123, payload, putPostOptions);

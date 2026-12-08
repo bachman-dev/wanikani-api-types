@@ -8,6 +8,7 @@ export default defineConfig({
       include: ["packages/*/src/**/*.ts"],
       exclude: [
         "packages/*/src/index.ts",
+        "packages/schema/src/bin.ts",
         "packages/*/src/v20170710/index.ts",
         "packages/valibot/src/v20170710/lang/**",
         "**/tests/**",

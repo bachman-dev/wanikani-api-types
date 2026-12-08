@@ -47,12 +47,12 @@ describe("StudyMaterialUpdatePayload", () => {
     expect(() => WaniKani.StudyMaterialUpdatePayload.parse(fullStudyMaterialUpdatePayload)).not.toThrow();
   });
   testFor("Payload with an explicitly undefined property", () => {
-    expect(() => WaniKani.StudyMaterialUpdatePayload.parse({ meaning_note: undefined })).toThrow(
+    expect(() => WaniKani.StudyMaterialUpdatePayload.parse({ study_material: { meaning_note: undefined } })).toThrow(
       new z.$ZodRealError([
         {
           expected: "string",
           code: "invalid_type",
-          path: ["meaning_note"],
+          path: ["study_material", "meaning_note"],
           message: "Invalid input: expected string, received undefined",
         },
       ]),
@@ -66,5 +66,17 @@ describe("StudyMaterialCreatePayload", () => {
   });
   testFor("Payload with all properties", ({ fullStudyMaterialCreatePayload }) => {
     expect(() => WaniKani.StudyMaterialCreatePayload.parse(fullStudyMaterialCreatePayload)).not.toThrow();
+  });
+  testFor("Payload without the study_material wrapper", ({ unwrappedStudyMaterialCreatePayload }) => {
+    expect(() => WaniKani.StudyMaterialCreatePayload.parse(unwrappedStudyMaterialCreatePayload)).toThrow(
+      new z.$ZodRealError([
+        {
+          expected: "object",
+          code: "invalid_type",
+          path: ["study_material"],
+          message: "Invalid input: expected object, received undefined",
+        },
+      ]),
+    );
   });
 });

@@ -44,9 +44,9 @@ describe("StudyMaterialUpdatePayload", () => {
     expect(() => v.assert(WaniKani.StudyMaterialUpdatePayload, fullStudyMaterialUpdatePayload)).not.toThrow();
   });
   testFor("Payload with an explicitly undefined property", () => {
-    expect(() => v.assert(WaniKani.StudyMaterialUpdatePayload, { meaning_note: undefined })).toThrow(
-      "Invalid type: Expected string but received undefined",
-    );
+    expect(() =>
+      v.assert(WaniKani.StudyMaterialUpdatePayload, { study_material: { meaning_note: undefined } }),
+    ).toThrow("Invalid type: Expected string but received undefined");
   });
 });
 
@@ -56,5 +56,10 @@ describe("StudyMaterialCreatePayload", () => {
   });
   testFor("Payload with all properties", ({ fullStudyMaterialCreatePayload }) => {
     expect(() => v.assert(WaniKani.StudyMaterialCreatePayload, fullStudyMaterialCreatePayload)).not.toThrow();
+  });
+  testFor("Payload without the study_material wrapper", ({ unwrappedStudyMaterialCreatePayload }) => {
+    expect(() => v.assert(WaniKani.StudyMaterialCreatePayload, unwrappedStudyMaterialCreatePayload)).toThrow(
+      'Invalid key: Expected "study_material" but received undefined',
+    );
   });
 });

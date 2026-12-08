@@ -1,12 +1,88 @@
-import type { Definition } from "./schema.js";
-import validateRevision from "./validate.js";
+import { type ComponentIndex, indexComponents, isAlias, resolveAlias } from "./components.js";
+import { dependencyGraph, sortByDependencies } from "./graph.js";
+import {
+  type ConstantObject,
+  type ModuleDefinition,
+  type OpenApiDocument,
+  type RevisionDefinition,
+  type SchemaObject,
+  refName,
+} from "./openapi.js";
+import { buildPaths, mapHeader, mapParameter, mapResponse } from "./paths.js";
+import resolveSchema from "./resolve.js";
+import validateDocument from "./validate.js";
+
+function mapShared<T>(
+  key: string,
+  entries: Readonly<Record<string, T>> | undefined,
+  mapEntry: (entry: T, path: string) => T,
+): Record<string, Record<string, T>> {
+  if (entries === undefined) {
+    return {};
+  }
+  return {
+    [key]: Object.fromEntries(
+      Object.entries(entries).map(([name, entry]) => [name, mapEntry(entry, `components.${key}.${name}`)]),
+    ),
+  };
+}
+
+function definitionOf(name: string, schema: SchemaObject, components: ComponentIndex): Definition {
+  if (isAlias(schema)) {
+    return { kind: "alias", name, target: resolveAlias(name, components), docs: schema };
+  }
+  return { kind: "schema", name, schema, typeGuard: schema["x-type-guard"] === true, docs: schema };
+}
+
+/** A named constant, exported by generated packages. */
+export interface ConstantDefinition {
+  readonly kind: "constant";
+  readonly name: string;
+  readonly value: number | string;
+
+  /** The name of the schema component used to annotate the constant's type, if any. */
+  readonly type?: string;
+
+  /** The constant object, whose annotations document the constant. */
+  readonly docs: ConstantObject;
+}
+
+/** Another name for a schema component; a component that's only a `$ref`, besides annotations. */
+export interface AliasDefinition {
+  readonly kind: "alias";
+  readonly name: string;
+
+  /** The name of the aliased component, following any aliases it names in turn. */
+  readonly target: string;
+
+  /** The alias' schema, whose annotations document the alias. */
+  readonly docs: SchemaObject;
+}
+
+/** A named schema component, exported by generated packages. */
+export interface SchemaDefinition {
+  readonly kind: "schema";
+  readonly name: string;
+  readonly schema: SchemaObject;
+
+  /** Whether runtime schema libraries should export an `is<Name>` type guard (`x-type-guard`). */
+  readonly typeGuard: boolean;
+
+  /** The component's schema, whose annotations document the component. */
+  readonly docs: SchemaObject;
+}
+
+export type Definition = AliasDefinition | ConstantDefinition | SchemaDefinition;
 
 /** A group of definitions generated into one file, e.g. `assignments.ts`. */
 export interface Module {
   /** The file name, without an extension. */
   readonly name: string;
 
-  /** The definitions, in the order they're generated; a definition must come after any it references. */
+  /**
+   * The definitions, in the order they're generated: constants first, then schema components, each after any in the
+   * same module it depends on. Inline (`x-inline`) components aren't included, since they aren't exported.
+   */
   readonly definitions: readonly Definition[];
 }
 
@@ -18,39 +94,178 @@ export interface Revision {
   /** The folder name of the revision, e.g. `v20170710`. */
   readonly folder: string;
 
+  /** The revision's OpenAPI 3.1 document. */
+  readonly document: OpenApiDocument;
+
+  /** Lookups of the document's components. */
+  readonly components: ComponentIndex;
+
+  /** The modules, sorted by name. */
   readonly modules: readonly Module[];
 
-  /**
-   * Custom error messages used by schemas, keyed by name, with their default (English) text. Runtime schema libraries
-   * implement each message in their `lang` folder, exported under the same name.
-   */
+  /** Custom error messages used by schemas, keyed by name, with their default (English) text. */
   readonly messages: Readonly<Record<string, string>>;
+
+  /**
+   * Finds the module a component is generated into.
+   *
+   * @throws {Error} If there's no such component
+   */
+  moduleOf: (name: string) => Module;
 }
 
 /**
- * Defines a module of an API revision.
+ * Defines a module of a revision: a fragment of its OpenAPI document, holding the components generated into one file.
  *
- * @param name The file name, without an extension
- * @param definitions The definitions, in the order they're generated
+ * @param module The module's components
  * @returns The module
  */
-export function defineModule(name: string, definitions: readonly Definition[]): Module {
-  return { name, definitions };
+export function defineModule(module: ModuleDefinition): ModuleDefinition {
+  return module;
 }
 
 /**
- * Defines an API revision, validating that its definitions can be generated.
+ * Builds a revision's OpenAPI document from its definition: each module's components and paths are combined, tagged
+ * with their module (`x-module`), and keywords derived from extensions are filled in, including each operation's query
+ * parameters (`x-query`).
  *
- * @param revision The revision's modules and messages
- * @returns The revision
- * @throws {Error} If the revision's definitions are invalid
+ * @param definition The revision's definition
+ * @returns The document, and any problems found while combining modules
  */
-export function defineRevision(revision: Omit<Revision, "folder">): Revision {
-  const defined: Revision = { ...revision, folder: `v${revision.revision}` };
-  const problems = validateRevision(defined);
-  if (problems.length > 0) {
-    const list = problems.map((problem) => `- ${problem}`).join("\n");
-    throw new Error(`Invalid schema for revision ${revision.revision}:\n${list}`);
+export function buildDocument(definition: RevisionDefinition): { document: OpenApiDocument; problems: string[] } {
+  const problems: string[] = [];
+  const schemas: Record<string, SchemaObject> = {};
+  const constants: Record<string, ConstantObject> = {};
+
+  for (const [moduleName, module] of Object.entries(definition["x-modules"])) {
+    const add = <T extends object>(
+      target: Record<string, T>,
+      entries: Readonly<Record<string, T>> | undefined,
+    ): void => {
+      for (const [name, component] of Object.entries(entries ?? {})) {
+        if (Object.hasOwn(schemas, name) || Object.hasOwn(constants, name)) {
+          problems.push(`${name} is defined more than once`);
+        }
+        target[name] = { ...component, "x-module": moduleName };
+      }
+    };
+    add(schemas, module.components.schemas);
+    add(constants, module.components["x-constants"]);
   }
-  return defined;
+
+  const unresolved = indexComponents({ components: { schemas, "x-constants": constants } });
+  const resolved = Object.fromEntries(
+    Object.entries(schemas).map(([name, schema]) => [name, resolveSchema(schema, unresolved, problems, name)]),
+  );
+  const components = indexComponents({ components: { schemas: resolved, "x-constants": constants } });
+  const map = (schema: SchemaObject, path: string): SchemaObject => resolveSchema(schema, components, problems, path);
+
+  const { components: shared = {}, "x-modules": modules, ...rest } = definition;
+  const paths = buildPaths(modules, components, map, problems);
+  return {
+    document: {
+      ...rest,
+      ...(Object.keys(paths).length === 0 ? {} : { paths }),
+      components: {
+        ...shared,
+        ...mapShared("parameters", shared.parameters, (parameter, path) => mapParameter(parameter, path, map)),
+        ...mapShared("headers", shared.headers, (header, path) => mapHeader(header, path, map)),
+        ...mapShared("responses", shared.responses, (response, path) => mapResponse(response, path, map)),
+        schemas: resolved,
+        "x-constants": constants,
+        "x-messages": shared["x-messages"] ?? {},
+      },
+    },
+    problems,
+  };
+}
+
+/**
+ * Creates the model generators use from a revision's OpenAPI document.
+ *
+ * @param document A built OpenAPI document
+ * @returns The revision
+ * @throws {Error} If the document is invalid
+ */
+export function createRevision(document: OpenApiDocument): Revision {
+  const problems = validateDocument(document);
+  if (problems.length > 0) {
+    throw new Error(
+      `Invalid schema for revision ${document.info.version}:\n${problems.map((problem) => `- ${problem}`).join("\n")}`,
+    );
+  }
+
+  const components = indexComponents(document);
+  const graph = dependencyGraph(components);
+  const moduleNames = [
+    ...new Set(
+      [...components.schemas.values(), ...components.constants.values()].map(
+        (component) => component["x-module"] ?? "",
+      ),
+    ),
+  ].toSorted();
+
+  const modulesByComponent = new Map<string, Module>();
+  const modules = moduleNames.map((moduleName): Module => {
+    const definitions: Definition[] = [];
+    const module: Module = { name: moduleName, definitions };
+    for (const [name, constant] of components.constants) {
+      if (constant["x-module"] === moduleName) {
+        definitions.push({
+          kind: "constant",
+          name,
+          value: constant.const,
+          ...(constant["x-type-ref"] === undefined ? {} : { type: refName(constant["x-type-ref"]) }),
+          docs: constant,
+        });
+        modulesByComponent.set(name, module);
+      }
+    }
+    const names = [...components.schemas]
+      .filter(([, schema]) => schema["x-module"] === moduleName)
+      .map(([name]) => name);
+    for (const name of names) {
+      modulesByComponent.set(name, module);
+    }
+    for (const name of sortByDependencies(names, graph)) {
+      const schema = components.schemas.get(name);
+      if (schema !== undefined && schema["x-inline"] !== true) {
+        definitions.push(definitionOf(name, schema, components));
+      }
+    }
+    return module;
+  });
+
+  return {
+    revision: document.info.version,
+    folder: `v${document.info.version}`,
+    document,
+    components,
+    modules,
+    messages: document.components["x-messages"] ?? {},
+    moduleOf: (name): Module => {
+      const module = modulesByComponent.get(name);
+      if (module === undefined) {
+        throw new Error(`${name} isn't part of any module in the revision`);
+      }
+      return module;
+    },
+  };
+}
+
+/**
+ * Defines a revision: builds its OpenAPI document from its modules, and validates that it can be generated.
+ *
+ * @param definition The revision's info, shared components, and modules
+ * @returns The revision
+ * @throws {Error} If the revision is invalid
+ */
+export function defineRevision(definition: RevisionDefinition): Revision {
+  const { document, problems } = buildDocument(definition);
+  if (problems.length > 0) {
+    throw new Error(
+      `Invalid schema for revision ${document.info.version}:\n${problems.map((problem) => `- ${problem}`).join("\n")}`,
+    );
+  }
+  return createRevision(document);
 }

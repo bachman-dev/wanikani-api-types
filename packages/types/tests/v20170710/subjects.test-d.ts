@@ -38,6 +38,18 @@ describe("Subjects", () => {
   testFor("Real Kana-Only Vocabulary", ({ kanaVocabulary }) => {
     assertType<WaniKani.Subject>(kanaVocabulary);
   });
+  testFor("Real Radical matches its variant", ({ radical }) => {
+    assertType<WaniKani.Radical>(radical);
+  });
+  testFor("Real Kanji matches its variant", ({ kanji }) => {
+    assertType<WaniKani.Kanji>(kanji);
+  });
+  testFor("Real Vocabulary matches its variant", ({ vocabulary }) => {
+    assertType<WaniKani.Vocabulary>(vocabulary);
+  });
+  testFor("Real KanaVocabulary matches its variant", ({ kanaVocabulary }) => {
+    assertType<WaniKani.KanaVocabulary>(kanaVocabulary);
+  });
 });
 
 describe("Subject Collections", () => {
