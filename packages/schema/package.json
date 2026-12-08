@@ -1,7 +1,6 @@
 {
   "name": "@bachman-dev/wanikani-api-schema",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "description": "The WaniKani API as OpenAPI 3.1 documents, and the CLI that generates types and runtime schema from them",
   "homepage": "https://wanikani-api-types.bachman.dev",
   "license": "MIT",
