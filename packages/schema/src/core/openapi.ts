@@ -219,8 +219,11 @@ export interface ConstantObject extends Annotations {
   /** The constant's value. */
   readonly const: number | string;
 
-  /** A schema component used to annotate the constant's type. */
-  readonly $ref?: SchemaRef;
+  /**
+   * Extension: a schema component used to annotate the constant's type. It isn't a `$ref`, which other OpenAPI tools
+   * would resolve, replacing the constant with the schema.
+   */
+  readonly "x-type-ref"?: SchemaRef;
 
   /** Extension: the module (file) the constant is generated into; set when the document is built. */
   readonly "x-module"?: string;

@@ -7,7 +7,7 @@ export default defineModule({
         description:
           "A constant representing the WaniKani API revision. This will match the revision module being imported from, or the latest revision when importing from the root module.",
         externalDocs: { url: "https://docs.api.wanikani.com/20170710/#revisions-aka-versioning" },
-        $ref: "#/components/schemas/ApiRevision",
+        "x-type-ref": "#/components/schemas/ApiRevision",
         const: "20170710",
       },
       MIN_LEVEL: {

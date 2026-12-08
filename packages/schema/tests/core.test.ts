@@ -332,6 +332,18 @@ describe("validateDocument", () => {
       "A references #/components/schemas/Missing, which doesn't exist",
     ]);
   });
+  it("reports a constant typed with a schema that doesn't exist", () => {
+    const { document } = buildDocument(
+      testRevision({
+        test: defineModule({
+          components: { "x-constants": { TYPED: { const: 1, "x-type-ref": "#/components/schemas/Missing" } } },
+        }),
+      }),
+    );
+    expect(validateDocument(document)).toStrictEqual([
+      "TYPED references #/components/schemas/Missing, which doesn't exist",
+    ]);
+  });
   it("reports keywords the generators don't support", () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- Not a supported keyword
     expect(problemsOf({ A: { type: "string", pattern: "^a$" } as SchemaObject })).toStrictEqual([
@@ -633,7 +645,7 @@ describe("defineRevision", () => {
               Inline: { "x-inline": true, type: "array", items: { $ref: "#/components/schemas/Earlier" } },
               Alias: { $ref: "#/components/schemas/Earlier" },
             },
-            "x-constants": { CONSTANT: { $ref: "#/components/schemas/Earlier", const: "a" } },
+            "x-constants": { CONSTANT: { "x-type-ref": "#/components/schemas/Earlier", const: "a" } },
           },
         }),
       }),

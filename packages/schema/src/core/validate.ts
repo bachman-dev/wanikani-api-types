@@ -311,15 +311,16 @@ export default function validateDocument(document: OpenApiDocument): string[] {
       problems.push(`${name} isn't part of a module`);
     }
     for (const key of Object.keys(constant)) {
-      if (!ANNOTATION_KEYS.has(key) && key !== "const" && key !== "$ref") {
+      if (!ANNOTATION_KEYS.has(key) && key !== "const" && key !== "x-type-ref") {
         problems.push(`${name} has ${key}, which isn't supported for a constant`);
       }
     }
     if (typeof constant.const !== "number" && typeof constant.const !== "string") {
       problems.push(`${name} needs a const value that's a number or string`);
     }
-    if (constant.$ref !== undefined) {
-      checkRef(constant.$ref, SCHEMA_REF_PREFIX, name, context);
+    const typeRef = constant["x-type-ref"];
+    if (typeRef !== undefined) {
+      checkRef(typeRef, SCHEMA_REF_PREFIX, name, context);
     }
   }
 

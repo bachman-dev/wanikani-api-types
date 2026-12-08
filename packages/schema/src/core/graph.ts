@@ -31,7 +31,7 @@ export function walkSchema(schema: SchemaObject, visit: (schema: SchemaObject, p
  * Lists the components a schema object depends on: those it references, and those referenced by the inline components
  * it references, which are generated in its place.
  *
- * @param schema A schema object, or a constant object, which is walked like one
+ * @param schema A schema object
  * @param components The document's components
  * @returns The names of the components, with their kind, in the order they're encountered
  */
@@ -74,8 +74,12 @@ export function referencesOf(schema: SchemaObject, components: ComponentIndex): 
  */
 export function dependencyGraph(components: ComponentIndex): Map<string, Set<string>> {
   const graph = new Map<string, Set<string>>();
-  for (const [name, component] of [...components.constants, ...components.schemas]) {
-    graph.set(name, new Set(referencesOf(component, components).keys()));
+  for (const [name, constant] of components.constants) {
+    const typeRef = constant["x-type-ref"];
+    graph.set(name, new Set(typeRef === undefined ? [] : referencesOf({ $ref: typeRef }, components).keys()));
+  }
+  for (const [name, schema] of components.schemas) {
+    graph.set(name, new Set(referencesOf(schema, components).keys()));
   }
   return graph;
 }

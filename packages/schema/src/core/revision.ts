@@ -215,7 +215,7 @@ export function createRevision(document: OpenApiDocument): Revision {
           kind: "constant",
           name,
           value: constant.const,
-          ...(constant.$ref === undefined ? {} : { type: refName(constant.$ref) }),
+          ...(constant["x-type-ref"] === undefined ? {} : { type: refName(constant["x-type-ref"]) }),
           docs: constant,
         });
         modulesByComponent.set(name, module);
