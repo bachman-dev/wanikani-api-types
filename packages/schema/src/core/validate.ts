@@ -154,7 +154,6 @@ function checkObject(schema: SchemaObject, path: string, context: Context): void
   }
 }
 
-// oxlint-disable-next-line complexity, max-statements -- Each keyword has its own checks
 function checkSchema(schema: SchemaObject, path: string, topLevel: boolean, context: Context): void {
   const { problems } = context;
   for (const key of Object.keys(schema)) {

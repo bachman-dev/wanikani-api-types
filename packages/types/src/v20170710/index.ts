@@ -1,7 +1,5 @@
 // This file is generated from @bachman-dev/wanikani-api-schema by `pnpm generate`; do not edit it by hand.
 
-// oxlint-disable oxc/no-barrel-file -- This is an entrypoint for the v20170710 API revision
-
 export type * from "./assignments.js";
 export * from "./base.js";
 export type * from "./level-progressions.js";
