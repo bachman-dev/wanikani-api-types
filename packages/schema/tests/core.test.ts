@@ -498,7 +498,7 @@ describe("validateDocument", () => {
     ]);
   });
   it("reports keywords the generators don't support", () => {
-    // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- Not a supported keyword
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- Not a supported keyword
     expect(problemsOf({ A: { type: "string", pattern: "^a$" } as SchemaObject })).toStrictEqual([
       "A has pattern, which isn't supported for a schema with a shape of string",
     ]);

@@ -189,8 +189,8 @@ importers:
         specifier: 0.18.5
         version: 0.18.5
       '@bachman-dev/oxc-config':
-        specifier: 0.4.0
-        version: 0.4.0(oxfmt@0.81.0)(oxlint@1.96.0(oxlint-tsgolint@7.0.2009))
+        specifier: 0.5.0
+        version: 0.5.0(oxfmt@0.81.0)(oxlint@1.96.0(oxlint-tsgolint@7.0.2009))
       '@types/node':
         specifier: 26.6.11
         version: 26.6.11
@@ -308,11 +308,11 @@ packages:
     resolution: {integrity: sha512-kzo3lZUbI0gARA4QvhmOTH/aws2SrZ880ECQRIjPPSrdfBM0bZCkj1U7UN2fB0GNeXayqCiLVXa2+1jAhn377Q==}
     engines: {node: '>=6.9.0'}
 
-  '@bachman-dev/oxc-config@0.4.0':
-    resolution: {integrity: sha512-IJbP9CMeXRGyPUVM7/hirYVjMiD6JLUYClDwsNhVs/dl6D8rLLRXITRCfmPXez+7engo0vIXVMFYVOpdfmbKaw==}
+  '@bachman-dev/oxc-config@0.5.0':
+    resolution: {integrity: sha512-8PNXtIYhE9dTCE0PYkw9jbRuXvs7IavUOoYdAmZNu13YfgrwaSyrO8SiZydUx180hXRy9pGVFXruvJsCI1ykVA==}
     peerDependencies:
-      oxfmt: '>=0.75.0 <1'
-      oxlint: ^1.90.0
+      oxfmt: '>=0.81.0 <1'
+      oxlint: ^1.96.0
     peerDependenciesMeta:
       oxfmt:
         optional: true
@@ -978,6 +978,7 @@ packages:
   dts-resolver@3.0.0:
     resolution: {integrity: sha512-1T1f+z+4tl9XD+m+0HBgWoL/nm0bOIffyWaUuUSBlFg/86IWvfx+wjNaO/ybU0AJzG9/Mi5hBUgGV6zCmWEN7Q==}
     engines: {node: ^22.18.0 || >=24.0.0}
+    deprecated: 'Deprecated: oxc-resolver now has a built-in .d.ts resolver. Use ResolverFactory#resolveDtsSync from oxc-resolver >= 11.25.0 instead. See https://github.com/sxzz/dts-resolver#migration'
     peerDependencies:
       oxc-resolver: '>=11.0.0'
     peerDependenciesMeta:
@@ -1587,7 +1588,7 @@ snapshots:
       '@babel/helper-string-parser': 7.29.17
       '@babel/helper-validator-identifier': 7.29.17
 
-  '@bachman-dev/oxc-config@0.4.0(oxfmt@0.81.0)(oxlint@1.96.0(oxlint-tsgolint@7.0.2009))':
+  '@bachman-dev/oxc-config@0.5.0(oxfmt@0.81.0)(oxlint@1.96.0(oxlint-tsgolint@7.0.2009))':
     optionalDependencies:
       oxfmt: 0.81.0
       oxlint: 1.96.0(oxlint-tsgolint@7.0.2009)

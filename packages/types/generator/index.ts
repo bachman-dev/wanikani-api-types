@@ -214,10 +214,7 @@ function generateRevisionIndex(revision: Revision): string {
     const hasValues = module.definitions.some((definition) => definition.kind === "constant");
     return `export ${hasValues ? "*" : "type *"} from "./${module.name}.js";`;
   });
-  return joinBlocks([
-    `// oxlint-disable oxc/no-barrel-file -- This is an entrypoint for the ${revision.folder} API revision`,
-    exports.join("\n"),
-  ]);
+  return joinBlocks([exports.join("\n")]);
 }
 
 function generateRootIndex(revision: Revision): string {

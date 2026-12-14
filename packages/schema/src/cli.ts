@@ -139,7 +139,6 @@ export function findRevision(revisions: readonly Revision[], name: string | unde
  * @param revisions The supported revisions, oldest first
  * @returns The exit code
  */
-// oxlint-disable-next-line max-statements -- Each command is handled in turn
 export async function runCli(
   argv: readonly string[],
   host: CliHost,

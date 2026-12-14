@@ -160,7 +160,6 @@ function typeShape(schema: SchemaObject): Shape | undefined {
  * @returns The schema's shape
  * @throws {Error} If the schema isn't supported
  */
-// oxlint-disable-next-line complexity -- Each keyword is checked in order of precedence
 export function shapeOf(schema: SchemaObject, components: ComponentIndex): Shape {
   const partialOf = schema["x-partial-of"];
   if (partialOf !== undefined) {
