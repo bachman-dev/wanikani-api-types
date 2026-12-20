@@ -27,7 +27,7 @@
   },
   "scripts": {
     "build": "tsdown --config tsdown.config.ts",
-    "check": "tsc --noEmit"
+    "check": "tsrs --noEmit"
   },
   "dependencies": {
     "@bachman-dev/wanikani-api-types": "workspace:*"
