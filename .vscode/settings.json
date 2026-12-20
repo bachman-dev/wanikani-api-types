@@ -1,14 +1,26 @@
 {
+  "js/ts.experimental.useTsgo": true,
+  "js/ts.tsdk.path": "./node_modules/tsrs/tsdk",
   "workbench.editor.customLabels.patterns": {
     // Root patterns
     "**/.*.?*": "Root - ${filename}.${extname}",
     "**/.[!.]*": "Root - ${filename}",
     "**/*.*": "Root - ${filename}.${extname}",
 
+    // Fixtures
+    "**/packages/fixtures/**/.*.?*": "Fixtures - ${filename}.${extname}",
+    "**/packages/fixtures/**/.[!.]*": "Fixtures - ${filename}",
+    "**/packages/fixtures/**/*.*": "Fixtures - ${filename}.${extname}",
+
     // Requests
     "**/packages/requests/**/.*.?*": "Requests - ${filename}.${extname}",
     "**/packages/requests/**/.[!.]*": "Requests - ${filename}",
     "**/packages/requests/**/*.*": "Requests - ${filename}.${extname}",
+
+    // Schema
+    "**/packages/schema/**/.*.?*": "Schema - ${filename}.${extname}",
+    "**/packages/schema/**/.[!.]*": "Schema - ${filename}",
+    "**/packages/schema/**/*.*": "Schema - ${filename}.${extname}",
 
     // Types
     "**/packages/types/**/.*.?*": "Types - ${filename}.${extname}",

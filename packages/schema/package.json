@@ -26,6 +26,6 @@
   },
   "scripts": {
     "build": "tsdown --config tsdown.config.ts",
-    "check": "tsc --noEmit"
+    "check": "tsrs --noEmit"
   }
 }
